@@ -66,13 +66,14 @@ export function ErrorScreen({ error }: { error: Error }) {
   );
 }
 
-export function EmptyScreen() {
+export function EmptyScreen({ source }: { source: string }) {
   const { t } = useI18n();
+  const hasSource = source.trim() !== '';
   return (
     <div className="glass-panel p-12 text-center text-accent/50">
       <Settings className="w-12 h-12 mx-auto mb-4 opacity-40" />
-      <h2 className="text-xl font-bold text-accent mb-2 tracking-widest uppercase">{t('app.emptyTitle')}</h2>
-      <p className="text-sm">{t('app.emptyBody')}</p>
+      <h2 className="text-xl font-bold text-accent mb-2 tracking-widest uppercase">{hasSource ? t('app.emptyTitle') : t('app.emptyNoSourceTitle')}</h2>
+      <p className="text-sm">{hasSource ? t('app.emptyBody') : t('app.emptyNoSourceBody')}</p>
     </div>
   );
 }

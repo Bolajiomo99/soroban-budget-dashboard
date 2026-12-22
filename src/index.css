@@ -157,6 +157,25 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .glass-button:hover {
+    transform: none;
+  }
+
+  body::after {
+    display: none !important;
+  }
+}
+
 /* Printing (#159): dark text on white, without controls or effects, and without cutting a chart
    or a table row between pages. Chart lines print black; each series keeps its dash pattern, so
    series stay apart in black and white. */

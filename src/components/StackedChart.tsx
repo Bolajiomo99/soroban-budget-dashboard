@@ -1,4 +1,5 @@
 import { memo, useContext, useId, useMemo, useState } from 'react';
+import { usePrefersReducedMotion } from '../usePrefersReducedMotion';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts';
 import type { Snapshot } from '../api';
 import HelpTip from './HelpTip';
@@ -34,6 +35,7 @@ const TEXTURES = ['', 'M0 8L8 0', 'M0 4H8', 'M4 0V8', 'M0 8L8 0M0 0L8 8', 'M3 3h
 const axisTick = (large: boolean) => ({ fill: 'var(--accent)', fontSize: large ? 14 : 10, fontFamily: 'monospace' });
 
 function StackedChart({ title, unit, metric, snapshots, pinnedIndex, onHover, onPin, releases }: StackedChartProps) {
+  const reduceMotion = usePrefersReducedMotion();
   const [openOther, setOpenOther] = useState(false);
   const settings = useContext(NumberSettingsContext);
   const numberUnit = METRIC_UNITS[metric];
@@ -106,7 +108,7 @@ function StackedChart({ title, unit, metric, snapshots, pinnedIndex, onHover, on
                 cursor={{ fill: 'color-mix(in_srgb,var(--accent)_8%,transparent)' }}
                 itemSorter={item => -rank(item.dataKey)}
                 allowEscapeViewBox={{ x: false, y: false }}
-                isAnimationActive={false}
+                isAnimationActive={!reduceMotion}
               />
               {releaseLines.map(r => (
                 <ReleaseMarkerLine key={`release-${r.marker.commit}-${r.x}`} x={r.x} names={r.marker.names} slot={r.slot} />
@@ -117,7 +119,7 @@ function StackedChart({ title, unit, metric, snapshots, pinnedIndex, onHover, on
               )}
               <Legend wrapperStyle={{ paddingTop: '24px', fontFamily: 'monospace', fontSize: large ? '15px' : '12px' }} iconType="square" itemSorter={item => rank(item.dataKey)} />
               {parts.map((part, i) => (
-                <Bar key={part.key} dataKey={part.key} name={part.label} stackId="total" fill={`url(#${idPrefix}-${i})`} isAnimationActive={false} />
+                <Bar key={part.key} dataKey={part.key} name={part.label} stackId="total" fill={`url(#${idPrefix}-${i})`} isAnimationActive={!reduceMotion} />
               ))}
             </BarChart>
           </ResponsiveContainer>

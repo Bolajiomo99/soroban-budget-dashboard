@@ -79,6 +79,20 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/main.tsx'],
       reporter: ['text-summary', 'text'],
+      // Floor measured on 2026-12-21 (Node 24, vitest 5.0.5, v8). Raise deliberately.
+      // MetricChart.tsx is chart-body-heavy in jsdom; global floor leaves room while
+      // still catching broad regressions. Per-file floors protect the data/logic core.
+      thresholds: {
+        statements: 90,
+        branches: 85,
+        functions: 90,
+        lines: 91,
+        'src/metrics.ts': { statements: 97, branches: 93, functions: 100, lines: 99 },
+        'src/api.ts': { statements: 93, branches: 88, functions: 96, lines: 94 },
+        'src/useHistory.ts': { statements: 95, branches: 84, functions: 90, lines: 96 },
+        'src/trends.ts': { statements: 99, branches: 94, functions: 100, lines: 100 },
+        'src/time.ts': { statements: 96, branches: 92, functions: 100, lines: 97 },
+      },
     },
   },
 })

@@ -120,6 +120,7 @@ describe('Dashboard App UI Component', () => {
     render(<App />);
 
     expect(await screen.findByText('No snapshots')).toBeInTheDocument();
+    expect(screen.getByText('Connect a valid source to initialize visualizer.')).toBeInTheDocument();
   });
 
   it('renders a one-snapshot history as a single snapshot with its guide', async () => {
@@ -3478,7 +3479,7 @@ describe('plain words', () => {
     fetchHistory.mockResolvedValue({ snapshots: [] });
     render(<App />);
     expect(await screen.findByText('No snapshots')).toBeInTheDocument();
-    expect(screen.getByText('This data source has no snapshots to show. Check the address above.')).toBeInTheDocument();
+    expect(screen.getByText('Connect a valid source to initialize visualizer.')).toBeInTheDocument();
     expect(pageText()).not.toMatch(SLANG);
   });
 

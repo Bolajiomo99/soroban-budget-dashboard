@@ -23,11 +23,16 @@ const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
 // A Date from a snapshot string, a Date or epoch milliseconds; null when missing or invalid.
 export function parseTime(value: unknown): Date | null {
   let date: Date;
+  let fromString = false;
   if (value instanceof Date) date = value;
   else if (typeof value === 'number' && Number.isFinite(value)) date = new Date(value);
-  else if (typeof value === 'string' && value.trim() !== '') date = new Date(value);
+  else if (typeof value === 'string' && value.trim() !== '') { date = new Date(value); fromString = true; }
   else return null;
-  return Number.isNaN(date.getTime()) ? null : date;
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getUTCFullYear();
+  // Snapshot timestamps come from Soroban runs; reject impossible placeholder years in strings.
+  if (fromString && (year < 2000 || year > 2100)) return null;
+  return date;
 }
 
 function timeZoneOf(settings: TimeSettings): string | undefined {

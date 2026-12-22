@@ -2,7 +2,7 @@
 
 ## Local setup
 
-1. Install Node.js 24 (CI uses it; Vite 8 needs at least 20.19 or 22.12).
+1. Install Node.js 24 (CI uses it; Vite 8 needs at least 20.19 or 22.12). `.nvmrc` and `package.json#engines` declare `>=24`; `npm run` commands run a small preflight and fail with a clear message on unsupported Node versions.
 2. Clone the repository and install the locked dependencies:
    ```bash
    npm ci
@@ -16,6 +16,7 @@
    npm run build     # tsc -b (type-checks src/, tests included), then vite build
    npm run size      # compressed size of the build against its limits
    ```
+   `npm run test:coverage` enforces the coverage floor configured in `vite.config.ts`. If it fails, run the command locally and inspect the uncovered lines before lowering any threshold.
 4. Run the app with `npm run dev` and open the URL Vite prints.
 
 CI runs lint, the tests with coverage, the build and the size check, in that order, on every pull request to `main`. A separate Lighthouse workflow runs the built page three times and checks the middle score of performance, accessibility and best practices against `.github/lighthouse-budget.json`; the reports are uploaded as the `lighthouse-report` artifact and the scores are in its job summary. Vercel builds a preview of each pull request.

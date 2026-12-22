@@ -1,4 +1,5 @@
 import { memo, useContext, useMemo, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '../usePrefersReducedMotion';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { REGRESSION_LIMIT_PCT, riseKey } from '../metrics';
 import { pointIndex, SYNC_ID } from '../chartSync';
@@ -138,6 +139,7 @@ function describe(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: Numb
 }
 
 function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, onHover, onPin, mode, chartId, onModeChange, markers = false, sum = false, times, commitNotes, regressionLimitPct = REGRESSION_LIMIT_PCT, releases, changes }: MetricChartProps) {
+  const reduceMotion = usePrefersReducedMotion();
   const settings = useContext(NumberSettingsContext);
   // The chart's units are the metrics' own: instructions, bytes or entries.
   const numberUnit = unit as Unit;
@@ -395,6 +397,7 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
                     strokeDasharray={s.dash}
                     dot={pointDot(s, markers, 4)}
                     activeDot={pointDot(s, markers, 5)}
+                    isAnimationActive={!reduceMotion}
                   />
                 ))}
               </LineChart>

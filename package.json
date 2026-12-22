@@ -13,18 +13,22 @@
     "url": "https://github.com/BudgetGate/soroban-budget-dashboard/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "check:node": "node scripts/check-node.mjs",
+    "dev": "npm run check:node && vite",
+    "build": "npm run check:node && tsc -b && vite build",
     "size": "node .github/scripts/bundle-size.mjs",
-    "lint": "oxlint",
-    "preview": "vite preview",
+    "lint": "npm run check:node && oxlint",
+    "preview": "npm run check:node && vite preview",
     "generate-history": "node scripts/generate-history.ts",
-    "test": "vitest run",
-    "test:browser": "node tests/browser/run.mjs",
-    "test:coverage": "vitest run --coverage",
-    "test:headers": "node scripts/check-headers.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "test": "npm run check:node && vitest run",
+    "test:browser": "npm run check:node && node tests/browser/run.mjs",
+    "test:coverage": "npm run check:node && vitest run --coverage",
+    "test:headers": "npm run check:node && node scripts/check-headers.mjs",
+    "screenshots": "npm run check:node && node scripts/screenshots.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",

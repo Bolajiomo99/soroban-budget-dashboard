@@ -1087,7 +1087,7 @@ function Dashboard() {
       case 'loading': return <LoadingScreen progress={progress} />;
       case 'rate-limited': return <RateLimitedScreen error={current.error} />;
       case 'failed': return <ErrorScreen error={current.error} />;
-      case 'empty': return <EmptyScreen />;
+      case 'empty': return <EmptyScreen source={source} />;
       case 'index': return (
         <HistoryIndexView index={current.index} contracts={current.contracts} onOpen={openIndexedContract} />
       );
