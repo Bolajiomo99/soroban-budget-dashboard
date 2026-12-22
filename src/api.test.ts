@@ -916,3 +916,25 @@ describe('fetchHistorySet', () => {
     expect(calls).toHaveLength(4);
   });
 });
+
+describe('request abort signal (#109)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearGithubCache();
+  });
+
+  it('passes the signal to fetch for https and github:// sources', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ snapshots: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/vnd.github.v3.raw', 'cache-control': 'max-age=60' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchSnapshotHistory('https://example.test/history.json', Date.now, undefined, controller.signal);
+    expect(fetchMock.mock.calls[0][1]).toEqual({ signal: controller.signal });
+
+    await fetchSnapshotHistory('github://o/r/main/history.json', Date.now, undefined, controller.signal);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ signal: controller.signal });
+  });
+});

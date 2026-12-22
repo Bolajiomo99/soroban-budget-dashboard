@@ -124,8 +124,11 @@ function checkHtml(html) {
     const attrs = attributes(match[1]);
     if (!attrs.href) continue;
     const rel = (attrs.rel ?? '').toLowerCase();
+    // An address for search engines; the browser does not load it.
+    if (rel === 'canonical') continue;
     const directive = rel === 'stylesheet' ? 'style-src'
       : rel === 'modulepreload' ? 'script-src'
+      : rel === 'preload' && attrs.as === 'font' ? 'font-src'
       : rel === 'icon' || rel === 'apple-touch-icon' ? 'img-src'
       : 'default-src';
     checkAllowed(`link[rel=${rel || 'none'}]`, directive, attrs.href);

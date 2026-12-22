@@ -4,12 +4,20 @@ import type { LoadProgress, RateLimitError } from '../api';
 import { Time } from './Time';
 import { useI18n } from '../i18n';
 
-export function LoadingScreen({ progress }: { progress?: LoadProgress | null }) {
+// How long a load runs before the reader can cancel it (#109).
+export const CANCEL_DELAY_MS = 3000;
+
+export function LoadingScreen({ progress, onCancel }: { progress?: LoadProgress | null; onCancel?: () => void }) {
   // Progress is shown only when loading takes more than a moment, so fast reads do not blink.
   const [showProgress, setShowProgress] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowProgress(true), 400);
-    return () => window.clearTimeout(timer);
+    const progressTimer = window.setTimeout(() => setShowProgress(true), 400);
+    const cancelTimer = window.setTimeout(() => setShowCancel(true), CANCEL_DELAY_MS);
+    return () => {
+      window.clearTimeout(progressTimer);
+      window.clearTimeout(cancelTimer);
+    };
   }, []);
   const percent = progress?.total ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : null;
   return (
@@ -36,6 +44,15 @@ export function LoadingScreen({ progress }: { progress?: LoadProgress | null }) 
             <p>Still reading the history...</p>
           )}
         </div>
+      )}
+      {showCancel && onCancel && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="glass-button mt-4 px-4 py-2 text-xs uppercase tracking-widest"
+        >
+          Cancel loading
+        </button>
       )}
     </div>
   );

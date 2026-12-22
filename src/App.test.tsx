@@ -295,7 +295,7 @@ describe('Dashboard App UI Component', () => {
 
     const note = await screen.findByRole('note', { name: 'Sample data' });
     expect(note).toHaveTextContent('not measurements of any contract');
-    expect(fetchHistory).toHaveBeenCalledWith('');
+    expect(fetchHistory).toHaveBeenCalledWith('', undefined, undefined, expect.any(AbortSignal));
     expect(screen.queryByText(/RUN DEMO BUDGET TEST/)).not.toBeInTheDocument();
     expect(screen.queryByText(/TESTNET_SYNC_ACTIVE/)).not.toBeInTheDocument();
   });
@@ -310,7 +310,7 @@ describe('Dashboard App UI Component', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh Data' }));
 
     await screen.findByText('Resource use');
-    expect(fetchHistory).toHaveBeenLastCalledWith('https://example.test/history.json');
+    expect(fetchHistory).toHaveBeenLastCalledWith('https://example.test/history.json', undefined, undefined, expect.any(AbortSignal));
     expect(screen.queryByRole('note', { name: 'Sample data' })).not.toBeInTheDocument();
   });
 
@@ -1025,7 +1025,7 @@ describe('Dashboard App UI Component', () => {
       fireEvent.change(picker, { target: { value: name } });
       fireEvent.keyDown(picker, { key: 'Enter' });
     };
-    const chartTitles = () => screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).filter(n => !/^(History of|History range|Functions|Function changes|Release summary|Top movers|Trend alerts|Heat map|Compare projects|Compare local snapshot|Alert limits|Cost jumps|Closest to network limits)/.test(n ?? ''));
+    const chartTitles = () => screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).filter(n => !/^(History of|History range|Functions|Function changes|Release summary|Top movers|Trend alerts|Heat map|Compare projects|Compare local snapshot|Alert limits|Cost jumps|Cost fell|Largest falls|Closest to network limits)/.test(n ?? ''));
 
     it('draws one chart per metric with the selected functions, and a history table for each', async () => {
       fetchHistory.mockResolvedValue(history);
@@ -1069,7 +1069,7 @@ describe('Dashboard App UI Component', () => {
       compare('mint');
       // One ticked function is the same view as picking it in the filter.
       expect(screen.getByRole('combobox', { name: /Function/i })).toHaveValue('mint');
-      expect(chartTitles()).toEqual(['CPU instructions', 'Ledger bytes', 'Footprint entries']);
+      expect(chartTitles()).toEqual(['CPU instructions', 'Ledger bytes', 'Footprint entries', 'Share of network cap']);
       compare('burn');
       expect(chartTitles()).toHaveLength(5);
       compare('mint');
@@ -1079,6 +1079,7 @@ describe('Dashboard App UI Component', () => {
       compare('mint');
       pick('All functions');
       expect(chartTitles()).toEqual(['CPU instructions', 'Ledger bytes', 'Footprint entries']);
+      expect(screen.getByRole('note', { name: 'Share of network cap' })).toHaveTextContent('one function at a time');
       expect(screen.getByRole('region', { name: 'Functions' })).toBeInTheDocument();
       expect(screen.getByRole('checkbox', { name: 'mint' })).not.toBeChecked();
     });
@@ -1542,7 +1543,7 @@ describe('Dashboard App UI Component', () => {
       await screen.findByText('Resource use');
 
       applyUrl(url);
-      await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith(url));
+      await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith(url, undefined, undefined, expect.any(AbortSignal)));
       await waitFor(() => expect(screen.queryByText(/Loading the data/)).not.toBeInTheDocument());
 
       fireEvent.focus(screen.getByPlaceholderText('Data source URL'));
@@ -1561,7 +1562,7 @@ describe('Dashboard App UI Component', () => {
         await screen.findByText('Resource use');
 
         applyUrl(url);
-        await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith(url));
+        await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith(url, undefined, undefined, expect.any(AbortSignal)));
         expect(screen.getByText('Resource use')).toBeInTheDocument();
 
         const input = screen.getByPlaceholderText('Data source URL');
@@ -2711,7 +2712,7 @@ describe('comparing two projects', () => {
     render(<App />);
     const section = await loadSecond();
 
-    expect(fetchHistory).toHaveBeenCalledWith(SECOND);
+    expect(fetchHistory).toHaveBeenCalledWith(SECOND, undefined, undefined, expect.any(AbortSignal));
     expect(await within(section).findByRole('table')).toBeInTheDocument();
     expect(within(section).getByRole('group', { name: 'Project A' })).toHaveTextContent('A: Sample data');
     expect(within(section).getByRole('group', { name: 'Project B' })).toHaveTextContent('B: example.test/…/history.json');
@@ -2843,7 +2844,7 @@ describe('data details', () => {
     render(<App />);
     await screen.findByRole('region', { name: 'Functions' });
     await loadSource('https://raw.githubusercontent.com/o/r/main/history.json?token=GHSAT0SECRET');
-    await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith('https://raw.githubusercontent.com/o/r/main/history.json?token=GHSAT0SECRET'));
+    await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith('https://raw.githubusercontent.com/o/r/main/history.json?token=GHSAT0SECRET', undefined, undefined, expect.any(AbortSignal)));
     await screen.findByRole('region', { name: 'Functions' });
 
     expect(panel()).not.toHaveAttribute('open');
@@ -3920,6 +3921,83 @@ describe('snapshot order and repeated commits', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('bbbbbbb');
     expect(rows[1]).toHaveTextContent('aaaaaaa');
+  });
+});
+
+describe('network cap share chart (#69)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+  const capped = (name: string, cpu: number, pct: number): SnapshotFunction => ({
+    ...fn(name, cpu),
+    pct_of_network_cap: pct,
+  });
+  const twoSnapshots = (pct: (i: number) => number): SnapshotHistory => ({
+    snapshots: [
+      snapshot('aaaaaaa', [capped('mint', 100, pct(0)), fn('burn', 50)]),
+      snapshot('bbbbbbb', [capped('mint', 110, pct(1)), fn('burn', 50)]),
+    ],
+  });
+
+  it('explains that cap shares are not aggregated when all functions are selected', async () => {
+    fetchHistory.mockResolvedValue(twoSnapshots(i => (i === 0 ? 0.75 : 2)));
+    render(<App />);
+    await screen.findByText('Resource use');
+
+    expect(screen.queryByRole('region', { name: 'Share of network cap' })).not.toBeInTheDocument();
+    expect(screen.getByRole('note', { name: 'Share of network cap' })).toHaveTextContent('one function at a time');
+  });
+
+  it('charts one function share with decimals and the 80% cap warning line', async () => {
+    fetchHistory.mockResolvedValue(twoSnapshots(i => (i === 0 ? 0.75 : 2)));
+    render(<App />);
+    await screen.findByText('Resource use');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'mint' }));
+
+    const region = screen.getByRole('region', { name: 'Share of network cap' });
+    expect(screen.getByRole('note', { name: 'About share of network cap' })).toHaveTextContent('Share of the network cap at each snapshot');
+    expect(region).toHaveTextContent('cap warning 80%');
+    expect(region).toHaveTextContent('documented threshold, not a measurement');
+    // 0.75 stays 0.75 in the values, not 1 or 0.
+    expect(within(region).getByRole('list', { name: 'Share of network cap summary' }))
+      .toHaveTextContent('Share of network cap: 0.75% at aaaaaaa, 2% at bbbbbbb.');
+  });
+
+  it('shows the not-reported path when no cap figure is recorded', async () => {
+    fetchHistory.mockResolvedValue(twoSnapshots(() => 0));
+    render(<App />);
+    await screen.findByText('Resource use');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'mint' }));
+
+    expect(screen.getByRole('region', { name: 'Share of network cap' })).toHaveTextContent('Not reported in these snapshots.');
+  });
+});
+
+describe('cancel a slow request (#109)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  it('shows a Cancel loading button after a few seconds and stops waiting', () => {
+    vi.useFakeTimers();
+    try {
+      fetchHistory.mockReturnValue(new Promise(() => {}));
+      render(<App />);
+      expect(screen.getByText('Loading the data...')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Cancel loading' })).not.toBeInTheDocument();
+
+      act(() => { vi.advanceTimersByTime(3000); });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel loading' }));
+
+      expect(screen.getByText('The data could not be loaded')).toBeInTheDocument();
+      expect(screen.getByText('Loading was cancelled.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

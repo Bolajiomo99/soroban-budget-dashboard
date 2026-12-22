@@ -173,6 +173,16 @@ describe('searching and filtering the functions table', () => {
     expect(shown()).toHaveLength(5);
   });
 
+  it('does not store the grouping of an address that may carry a token', () => {
+    const { unmount } = renderFunctions(summaries, 'https://example.test/history.json?token=secret');
+    fireEvent.change(screen.getByLabelText(/Group by contract/i), { target: { value: '_' } });
+    expect(window.localStorage.length).toBe(0);
+    unmount();
+    renderFunctions(summaries);
+    fireEvent.change(screen.getByLabelText(/Group by contract/i), { target: { value: '_' } });
+    expect(window.localStorage.length).toBe(1);
+  });
+
   it('combines the search with a quick filter and counts the groups it leaves', () => {
     renderFunctions(summaries);
     fireEvent.change(screen.getByLabelText(/Group by contract/i), { target: { value: '_' } });

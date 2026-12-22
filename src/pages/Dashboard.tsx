@@ -50,7 +50,9 @@ import { Time, TimeControls } from '../components/Time';
 import { TimeSettingsContext } from '../timeContext';
 import { formatTime, loadTimeSettings, saveTimeSettings } from '../time';
 import type { TimeSettings } from '../time';
-import { capRuleApplies, findTrends } from '../trends';
+import { CAP_WARNING_PCT, capRuleApplies, findTrends } from '../trends';
+import { latestFalls, steadyFalls } from '../improvements';
+import BestFalls from '../components/BestFalls';
 import { clearRecentSources, forgetRecentSource, loadRecentSources, rememberRecentSource } from '../recentSources';
 import { CHART_GUIDE_URL } from '../docsLinks';
 import { notMeasured } from '../historyFile';
@@ -93,7 +95,7 @@ const COMPARE_METRICS: { key: MetricKey; title: string; unit: string }[] = [
 const COMPARE_COLORS = ['var(--accent)', 'var(--alert)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
 const COMPARE_DASHES = [undefined, '8 4', '2 3', '12 3 2 3', '1 6'];
 // Each chart keeps its own axis choice. The total CPU chart and the comparison's share one.
-const TOTAL_CHART_IDS = ['cpu_instructions', 'bytes', 'entries'];
+const TOTAL_CHART_IDS = ['cpu_instructions', 'bytes', 'entries', 'network_cap'];
 const COMPARE_CHART_IDS: string[] = COMPARE_METRICS.map(m => m.key);
 const ALL_CHART_IDS = [...new Set([...TOTAL_CHART_IDS, ...COMPARE_CHART_IDS])];
 
@@ -253,6 +255,16 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
     const shown = toRelativePoints(data, [MEMORY_KEY]);
     return { series: MEMORY_SERIES, data: shown.points, bases: shown.bases };
   }, [showMemory, chartSnapshots, selection, selectedFunction, relative]);
+  // One function's share of the network cap against the cap warning line (#69). Shares are not
+  // summed: with all functions or several functions selected the chart is explained, not plotted.
+  const capChart = useMemo(() => {
+    if (selectedFunction === null || selectedFunction === 'all') return null;
+    const rows = functionHistory(chartSnapshots, selectedFunction);
+    return {
+      series: [{ key: 'pct_of_network_cap', name: t('metric.pct_of_network_cap'), color: 'var(--accent)' }] as MetricSeries[],
+      data: rows.map(row => ({ commit: row.commit, pct_of_network_cap: row.pctOfNetworkCap })),
+    };
+  }, [selectedFunction, chartSnapshots, t]);
   const relativeData = useMemo(() => (relative ? toRelativePoints(markedData, METRIC_KEYS) : null), [relative, markedData]);
   const shownData = relativeData ? relativeData.points : markedData;
   const bases = relativeData?.bases;
@@ -280,6 +292,8 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
   const capRuleUsable = useMemo(() => capRuleApplies(snapshots), [snapshots]);
   const regression = useMemo(() => detectRegressions(snapshots, thresholds.regressionLimitPct), [snapshots, thresholds.regressionLimitPct]);
   const offenders = useMemo(() => regressionOffenders(snapshots, thresholds.regressionLimitPct), [snapshots, thresholds.regressionLimitPct]);
+  const falls = useMemo(() => latestFalls(snapshots), [snapshots]);
+  const slowFalls = useMemo(() => steadyFalls(snapshots), [snapshots]);
   const repo = useMemo(() => githubRepoFromUrl(source), [source]);
   // Release tags (#137): nothing is requested from GitHub until the reader presses the button.
   const [releaseStatus, setReleaseStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
@@ -555,13 +569,14 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
         latestSnapshot={snapshots[snapshots.length - 1]}
         regression={regression}
         offenders={offenders}
+        falls={falls}
         onSelect={onSelect}
         functionCount={allFunctions.length}
         regressionDetail={regressionDetail}
         regressionLimitPct={thresholds.regressionLimitPct}
       />
 
-      <TrendAlerts key={sourceKey} trends={trends} capRuleApplies={capRuleUsable} snapshotCount={snapshots.length} onSelect={onSelect} sourceKey={sourceKey} thresholds={thresholds} />
+      <TrendAlerts key={sourceKey} trends={trends} capRuleApplies={capRuleUsable} snapshotCount={snapshots.length} onSelect={onSelect} sourceKey={sourceKey} thresholds={thresholds} falls={slowFalls} />
 
       <LimitRanking summaries={summaries} onSelect={onSelect} />
 
@@ -570,6 +585,8 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
       <FunctionChanges snapshots={snapshots} onSelect={onSelect} />
 
       <JumpLog snapshots={snapshots} limitPct={thresholds.regressionLimitPct} onOpen={openJump} />
+
+      <BestFalls snapshots={snapshots} onOpen={openJump} />
 
       <CommitNotes commits={noteCommits} notes={notes} saved={notesSaved} onSetNote={setNote} onImport={importNotes} />
       {snapshots.length > 1 && <ReleaseSummary snapshots={snapshots} sourceKey={sourceKey} />}
@@ -926,6 +943,32 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
             />
           </ErrorBoundary>
         )}
+        {capChart ? (
+          <ErrorBoundary level="section" sectionName={t('dashboard.capChart')} resetKey={history}>
+            <p className="px-6 pt-6 text-[10px] text-accent/60" role="note" aria-label={t('dashboard.aboutCapShare')}>{t('dashboard.capNote')}</p>
+            <MetricChart
+              title={t('dashboard.capShare')}
+              unit="%"
+              percentUnit
+              thresholdLine={{ value: CAP_WARNING_PCT, label: `cap warning ${CAP_WARNING_PCT}%` }}
+              data={capChart.data}
+              series={capChart.series}
+              fitAxis={zoomed}
+              pinnedIndex={chartPinned}
+              onHover={hoverChart}
+              onPin={pinChart}
+              chartId="network_cap"
+              times={chartTimes}
+              mode={axisModes.network_cap}
+              onModeChange={changeAxisMode}
+              releases={releaseLines}
+            />
+          </ErrorBoundary>
+        ) : (
+          <p role="note" aria-label={t('dashboard.capShare')} className="px-6 py-4 text-[10px] text-accent/60 uppercase border-t border-accent/20">
+            {t('dashboard.capAggregateNote')}
+          </p>
+        )}
         </div>
         <p role="status" aria-label={t('dashboard.selectedCommit')} className="sr-only">
           {pinnedPoint ? announcement(pinnedPoint, t, language) : pinnedDetail ? t('dashboard.commitSelected', { commit: pinnedDetail.commit.substring(0, 7) || t('common.notRecorded') }) : ''}
@@ -986,7 +1029,7 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
 
 function Dashboard() {
   const { t, language } = useI18n();
-  const { source, state, refresh, load, progress } = useHistory();
+  const { source, state, refresh, load, cancel, progress } = useHistory();
   // The address that is really loaded, e.g. github://owner/repo/budgetgate-history/history.json
   // when the reader typed owner/repo (#99). An invalid source stays as typed until the error shows.
   const resolvedSource = useMemo(() => {
@@ -1121,7 +1164,7 @@ function Dashboard() {
 
   const content = (current: HistoryState) => {
     switch (current.status) {
-      case 'loading': return <LoadingScreen progress={progress} />;
+      case 'loading': return <LoadingScreen progress={progress} onCancel={cancel} />;
       case 'rate-limited': return <RateLimitedScreen error={current.error} />;
       case 'failed': return <ErrorScreen error={current.error} />;
       case 'empty': return <EmptyScreen source={source} />;

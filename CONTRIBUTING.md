@@ -19,7 +19,7 @@
    `npm run test:coverage` enforces the coverage floor configured in `vite.config.ts`. If it fails, run the command locally and inspect the uncovered lines before lowering any threshold.
 4. Run the app with `npm run dev` and open the URL Vite prints.
 
-CI runs lint, the tests with coverage, the build and the size check, in that order, on every pull request to `main`. A separate Lighthouse workflow runs the built page three times and checks the middle score of performance, accessibility and best practices against `.github/lighthouse-budget.json`; the reports are uploaded as the `lighthouse-report` artifact and the scores are in its job summary. Vercel builds a preview of each pull request.
+CI runs lint, the tests with coverage, the build, the checks of the built site (`test:headers`, `test:page`) and the size check, in that order, on every pull request to `main`. A separate Lighthouse workflow runs the built page three times and checks the middle score of performance, accessibility and best practices against `.github/lighthouse-budget.json`; the reports are uploaded as the `lighthouse-report` artifact and the scores are in its job summary. Vercel builds a preview of each pull request.
 
 New to the code? The [contributor guide](docs/contributor-guide.md) follows one value from a snapshot field to a tested chart, explains the rules on unknown values, rendering, colours and the security policy, and shows how to make a test history with special cases.
 
@@ -52,7 +52,7 @@ The same options and seed always give the same file. Files go to `generated/`, w
 
 ## Download size
 
-CI compresses every file of the build and adds the sizes, with the change from the base branch, to the summary of the `Dashboard CI` run. It fails when the scripts, the styles or the other files (pages, pictures, fonts) together pass their limit in `.github/bundle-budget.json`, in bytes after gzip. The fonts loaded from Google Fonts are not part of the build, so they are not counted.
+CI compresses every file of the build and adds the sizes, with the change from the base branch, to the summary of the `Dashboard CI` run. It fails when the scripts, the styles, the fonts, the previews (the shared-link picture and the home screen icons, which a visit does not load) or the other files together pass their limit in `.github/bundle-budget.json`, in bytes after gzip.
 
 If it fails:
 
@@ -60,6 +60,13 @@ If it fails:
 2. Compare that list with the one on `main`. The usual cause is a new dependency, or an import that pulls in a whole library.
 3. Use a smaller import, do without the package, or load the code later with `import()`.
 4. If the growth is worth it, raise the limit in the same PR and say why.
+
+## Hosts, storage, fonts and shared links
+
+- **A new host** or a new key in `localStorage` fails `src/requests.test.ts` or `src/browserStorage.test.ts` until it is in `src/requests.ts` or `src/browserStorage.ts`. Update the texts in `src/i18n/privacy.ts`, `PRIVACY_DATE` and the list in `docs/self-hosting.md` with it. `npm run test:browser` also records the hosts the built page really contacts.
+- **Styles** cannot be written into the HTML: the policy is `style-src 'self'`. React's `style` property and Recharts still work, because they set styles from code.
+- **Fonts** are cut to the characters the page uses. For a new character, add it to `scripts/subset-fonts.py` and to `unicode-range` in `src/index.css`, and run the script.
+- **The shared-link picture and icons** come from `npm run link-preview`; `npm run test:page` checks the built page's tags and pictures.
 
 ## Accessibility checks
 

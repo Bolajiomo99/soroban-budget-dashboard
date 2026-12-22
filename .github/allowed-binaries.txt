@@ -17,5 +17,11 @@
 .github/screenshots/snapshot-order-before.png
 .github/screenshots/top-movers.png
 .github/screenshots/trend-alerts.png
+public/apple-touch-icon.png
 public/favicon.png
+public/icon-192.png
+public/icon-512.png
+public/link-preview.png
+src/assets/fonts/jetbrains-mono-bold.woff2
+src/assets/fonts/jetbrains-mono-regular.woff2
 src/assets/hero.png

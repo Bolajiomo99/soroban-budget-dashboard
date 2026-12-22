@@ -26,6 +26,7 @@ jobs:
     - run: npm run test:coverage
     - run: npm run build
     - run: npm run test:headers
+    - run: npm run test:page
 
     # Only for the comparison, so a base branch that does not build does not fail the job.
     - name: Build the base branch

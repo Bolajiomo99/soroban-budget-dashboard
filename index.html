@@ -4,13 +4,42 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/jetbrains-mono-bold.woff2" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#030303" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f7f5" media="(prefers-color-scheme: light)" />
+    <meta name="apple-mobile-web-app-title" content="Budget Gate" />
     <script src="/theme-init.js"></script>
     <title>Budget Gate dashboard</title>
+    <meta name="description" content="See at which commit each function of your Soroban contract got more expensive: charts of your Budget Gate history, in your browser. Early-stage and not audited." />
+    <link rel="canonical" href="https://budgetgate-dashboard.vercel.app/" />
+    <!-- The same preview for every link: the site has no server that could make one per project. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Budget Gate" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://budgetgate-dashboard.vercel.app/" />
+    <meta property="og:title" content="Budget Gate dashboard" />
+    <meta property="og:description" content="See at which commit each function of your Soroban contract got more expensive. Early-stage and not audited." />
+    <meta property="og:image" content="https://budgetgate-dashboard.vercel.app/link-preview.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Budget Gate dashboard's CPU instructions chart, marked as sample data, next to the words: See at which commit each function of your Soroban contract got more expensive. Early-stage and not audited." />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main class="p-6">
+        <h1 class="text-2xl font-bold">Budget Gate dashboard</h1>
+        <p class="mt-4">This page charts how much each function of a Soroban contract costs from commit to commit. It reads the history file in your browser, so it needs JavaScript, which is off or blocked here.</p>
+        <p class="mt-4">Budget Gate is early-stage: it is not audited and not production-ready.</p>
+        <p class="mt-4"><a class="underline" href="https://budgetgate.github.io/docs/dashboard/">Read about the dashboard</a> or <a class="underline" href="https://github.com/BudgetGate/soroban-budget-dashboard">see its source code</a>.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

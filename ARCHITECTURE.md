@@ -19,6 +19,8 @@ history.json on the repo's history branch          the browser
 - **`src/historyFile.ts`** writes the loaded history, or a part of it, as a file the dashboard can load again. A `dashboard_note` next to `snapshots` marks a part, and numbers that are not measurements (the sample, or test data from `scripts/generate-history.ts`); the page labels such a file when it is loaded.
 - **`src/metrics.ts`** turns snapshots into chart series and per-function tables, and holds the regression rule (10% by default) and the cost jump list. A value that is missing, `null` or ambiguous (a function name repeated in one snapshot) is a gap, never `0`.
 - **`src/trends.ts`** finds trend alerts: a metric heading toward the cap alert level (80% by default) within 10 commits, or creeping up in each of the last 3 measurements by the creep limit (10% or more by default) in total.
+- **`src/improvements.ts`** finds falls: since the previous snapshot, over the whole history and over several commits. A fall that only undoes an earlier rise is a return to normal, not a new low.
+- **`src/requests.ts`** and **`src/browserStorage.ts`** list every host the site contacts and everything it keeps in the browser. The privacy panel shows them, and tests compare them with the code and the policy.
 - **`src/thresholds.ts`** holds the reader's own limits, kept in this browser (`localStorage`) with defaults and validation; the page passes them to `metrics.ts` and `trends.ts`.
 - **`src/pages/Dashboard.tsx`** and **`src/components/`** render the summary cards, the three charts (CPU instructions, read/write bytes, footprint entries) and the drill-down tables.
 
@@ -28,4 +30,5 @@ history.json on the repo's history branch          the browser
 - **No tokens in the browser.** Anything in a `VITE_*` variable ships to every visitor, so the dashboard only reads public files and handles unauthenticated rate limits visibly instead.
 - **Recent sources stay local.** Successfully loaded URLs are kept in this browser's `localStorage` (last 5), filtered so userinfo and token-like queries are never stored; blocked storage is ignored, and the list can be cleared in the UI.
 - **Gaps instead of guesses.** A missing measurement is drawn as a gap, so a chart never shows a value that was not measured.
+- **Nothing from other hosts.** Scripts, styles and fonts are part of the build, so a visit tells no other company about it, and the policy allows no inline styles.
 - **Strict headers.** `vercel.json` sends a Content Security Policy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` and a `Permissions-Policy`.

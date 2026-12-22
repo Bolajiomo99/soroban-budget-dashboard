@@ -138,6 +138,8 @@ Each feature in a paragraph; the exact rules are in the [dashboard docs](https:/
 
 **Download.** Above the charts, **Whole history** saves the loaded history as a `history.json` this page can load again, and **Only what is shown** saves the chosen functions and range. A part, and sample data, say so in the file's `dashboard_note`. The file name has the project and the day of the download.
 
+**Largest falls.** A fall of more than 10% since the previous snapshot is named on the regression card, below and smaller than a regression. The falls of the whole history are listed with commit, function, metric and size; one that only undoes an earlier rise is called a return to normal, and one that was undone later says so. A metric that fell in each of the last 3 measurements by 10% or more in total is shown after the trend alerts, apart from the warnings. A fall can also mean that a function does less than before, and the page says so. A removed function is never a fall.
+
 **Top movers and function changes.** The largest rises and falls of a metric over the last commit, the last 10 or the whole history; and each commit that added or removed functions, with a possible rename when the two share a fixture.
 
 **Charts.** CPU instructions, ledger bytes (read and write) and footprint entries (all and read-write), per commit, for all functions summed, one function, or up to 5 compared. Each axis carries its unit, and lines differ by dash pattern, not only by color. A strip above the charts selects a range of commits, a switch shows percent change instead of absolute values, and **By function** stacks each function's part of the total.
@@ -171,6 +173,10 @@ The page has no controls and links to the full dashboard. Errors and missing dat
 
 Only `embed.html` may be framed. The main page keeps `frame-ancestors 'none'` and `X-Frame-Options: DENY`; `embed.html` gets `frame-ancestors *` and no `X-Frame-Options` (that header cannot list allowed origins). Both pages share the rest of the security headers. `vercel.json` and the container's nginx files set these rules, and tests compare them.
 
+## Privacy
+
+The site has no server of its own, no accounts, no cookies and no analytics. It requests its own files, the address you enter, and `api.github.com` for GitHub repositories; nothing else. Settings, notes and recent addresses stay in your browser. The [**Privacy** panel](https://budgetgate-dashboard.vercel.app/#privacy) at the bottom of the page says what each host can see, lists what is stored and has a button that deletes it. The same list is in the [self-hosting guide](docs/self-hosting.md#what-the-site-requests).
+
 ## Limitations
 
 - **Public repositories only.** The dashboard has no token, so it cannot read private repositories, and `github://` sources share GitHub's limit of 60 unauthenticated requests per hour per IP address.
@@ -196,6 +202,8 @@ npm run test:coverage  # Vitest with a coverage summary (CI runs this)
 npm run build     # type-check, then build into dist/
 npm run preview   # serve dist/ with the headers from vercel.json
 npm run test:headers  # check the built site and its headers (after npm run build)
+npm run test:page  # check the built page's preview tags, pictures and icons (after npm run build)
+npm run link-preview  # make the shared-link picture and the icons again
 npm run screenshots  # rebuild and retake .github/screenshots/ (needs: npx playwright-core install chromium)
 npm run generate-history  # invented test data into generated/ (see CONTRIBUTING.md)
 ```
@@ -215,7 +223,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules for changes and pull reques
 
 ## Deployment
 
-Vercel builds every pull request as a preview and deploys `main` to the live URL. `npm run build` writes a static site to `dist/`. `vercel.json` sets the response headers: a Content Security Policy (scripts from the site only; styles and fonts from the site and Google Fonts; data from any `https:` URL, since you choose the data source), no framing except `/embed.html`, `nosniff` and no referrer.
+Vercel builds every pull request as a preview and deploys `main` to the live URL. `npm run build` writes a static site to `dist/`. `vercel.json` sets the response headers: a Content Security Policy (scripts, styles and fonts from the site only; data from any `https:` URL, since you choose the data source), no framing except `/embed.html`, `nosniff` and no referrer.
 
 ## Self-hosting with a container
 
@@ -242,4 +250,4 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The font, JetBrains Mono, is under the [SIL Open Font License 1.1](public/licenses/JetBrainsMono-OFL.txt).

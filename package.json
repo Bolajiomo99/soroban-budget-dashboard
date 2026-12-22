@@ -21,14 +21,16 @@
     "dev": "npm run check:node && vite",
     "build": "npm run check:node && tsc -b && vite build",
     "size": "node .github/scripts/bundle-size.mjs",
-    "lint": "npm run check:node && oxlint",
-    "preview": "npm run check:node && vite preview",
+    "link-preview": "node scripts/link-preview.mjs",
+    "lint": "oxlint",
+    "preview": "vite preview",
     "generate-history": "node scripts/generate-history.ts",
-    "test": "npm run check:node && vitest run",
-    "test:browser": "npm run check:node && node tests/browser/run.mjs",
-    "test:coverage": "npm run check:node && vitest run --coverage",
-    "test:headers": "npm run check:node && node scripts/check-headers.mjs",
-    "screenshots": "npm run check:node && node scripts/screenshots.mjs"
+    "test": "vitest run",
+    "test:browser": "node tests/browser/run.mjs",
+    "test:coverage": "vitest run --coverage",
+    "test:headers": "node scripts/check-headers.mjs",
+    "test:page": "node scripts/check-page.ts",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",

@@ -1,5 +1,7 @@
 {
   "scripts": 310000,
-  "styles": 8500,
-  "other": 10000
+  "styles": 9000,
+  "fonts": 20000,
+  "previews": 70000,
+  "other": 13000
 }

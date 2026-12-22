@@ -139,6 +139,8 @@ export class RateLimitError extends Error {
 // 200 snapshots with 50 functions is about 2.2 MB (200 * 50 * ~220 bytes per function entry),
 // so 10 MiB leaves room for longer names and extra fields while keeping the tab responsive.
 export const MAX_HISTORY_BYTES = 10 * 1024 * 1024;
+// A request that takes longer than this is cancelled by the loader and ends with a clear message (#109).
+export const REQUEST_TIMEOUT_MS = 30_000;
 export const MAX_HISTORY_LABEL = '10 MiB';
 export const DEFAULT_HISTORY_BRANCH = 'budgetgate-history';
 export const DEFAULT_HISTORY_FILE = 'history.json';
@@ -682,7 +684,7 @@ interface SourceRead {
   freshUntil: number;
 }
 
-async function readSourceJson(dataSourceUrl: string, now: () => number, onProgress?: ProgressCallback): Promise<SourceRead> {
+async function readSourceJson(dataSourceUrl: string, now: () => number, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<SourceRead> {
   const resolved = parseDataSource(dataSourceUrl);
   // Handle GitHub API integration
   // Expected format: github://owner/repo/branch/path/to/history.json
@@ -707,6 +709,7 @@ async function readSourceJson(dataSourceUrl: string, now: () => number, onProgre
         // reaches (checked 2026-10-28).
         const response = await fetch(contentsUrl(owner, repo, ref, path), {
           headers: { Accept: 'application/vnd.github.v3.raw' },
+          ...(signal ? { signal } : {}),
         });
         if (!response.ok) {
           const message = githubErrorMessage(await response.text());
@@ -726,6 +729,7 @@ async function readSourceJson(dataSourceUrl: string, now: () => number, onProgre
         cacheControl = response.headers.get('cache-control');
         content = await readTextLimited(resolved.url, response, onProgress);
       } catch (error: unknown) {
+        if (signal?.aborted) throw error;
         if (error instanceof RateLimitError || error instanceof RepoHistoryNotFoundError) throw error;
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`GitHub API fetch failed: ${message}`);
@@ -739,7 +743,7 @@ async function readSourceJson(dataSourceUrl: string, now: () => number, onProgre
   }
 
   // Standard fetch for normal URLs
-  const response = await fetch(resolved.url);
+  const response = await fetch(resolved.url, signal ? { signal } : undefined);
   if (!response.ok) {
     const rateLimit = rateLimitFrom(response.status, name => response.headers.get(name), response.statusText);
     if (rateLimit) throw rateLimit;
@@ -756,14 +760,14 @@ function keepGithubResult(dataSourceUrl: string, read: SourceRead, data: unknown
   githubCache.set(resolved.url, { data, fetchedAt: read.fetchedAt, freshUntil: read.freshUntil });
 }
 
-export async function fetchSnapshotHistory(dataSourceUrl?: string, now: () => number = Date.now, onProgress?: ProgressCallback): Promise<SnapshotHistory> {
+export async function fetchSnapshotHistory(dataSourceUrl?: string, now: () => number = Date.now, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<SnapshotHistory> {
   const resolved = parseDataSource(dataSourceUrl ?? '');
   if (!resolved.url) {
     // No data source yet: show the sample history (the page labels it as sample data)
     return parseHistory(SAMPLE_HISTORY);
   }
 
-  const read = await readSourceJson(dataSourceUrl ?? '', now, onProgress);
+  const read = await readSourceJson(dataSourceUrl ?? '', now, onProgress, signal);
   const history = parseHistory(read.data);
   keepGithubResult(dataSourceUrl ?? '', read, history);
   return history;
@@ -917,12 +921,12 @@ function contractLoad(name: string, path: string, outcome: PromiseSettledResult<
 
 // Loads a source: a single history as before, or an index whose entries are each fetched on their
 // own. Promise.allSettled keeps one damaged, unreadable or unsafe history from hiding the others.
-export async function fetchHistorySet(dataSourceUrl?: string, now: () => number = Date.now): Promise<HistorySet> {
+export async function fetchHistorySet(dataSourceUrl?: string, now: () => number = Date.now, signal?: AbortSignal): Promise<HistorySet> {
   if (!dataSourceUrl || !isIndexSource(dataSourceUrl)) {
-    return { kind: 'history', history: await fetchSnapshotHistory(dataSourceUrl, now) };
+    return { kind: 'history', history: await fetchSnapshotHistory(dataSourceUrl, now, undefined, signal) };
   }
 
-  const read = await readSourceJson(dataSourceUrl, now);
+  const read = await readSourceJson(dataSourceUrl, now, undefined, signal);
   const index = parseHistoryIndex(read.data);
   if (!index) {
     // A history called index.json is still a history; the name alone never invents entries.
@@ -934,7 +938,7 @@ export async function fetchHistorySet(dataSourceUrl?: string, now: () => number 
 
   const settled = await Promise.allSettled(index.entries.map(async entry => {
     const source = resolveIndexEntryPath(dataSourceUrl, entry.path);
-    return { source, history: await fetchSnapshotHistory(source, now) };
+    return { source, history: await fetchSnapshotHistory(source, now, undefined, signal) };
   }));
   return {
     kind: 'index',

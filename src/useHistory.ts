@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { fetchHistorySet, fetchSnapshotHistory, githubFetchInfo, isIndexSource, RateLimitError, resolveDataSource, subscribeHistoryProgress } from './api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchHistorySet, fetchSnapshotHistory, githubFetchInfo, isIndexSource, RateLimitError, REQUEST_TIMEOUT_MS, resolveDataSource, subscribeHistoryProgress } from './api';
 import type { ContractLoad, FetchInfo, HistoryIndex, HistorySet, LoadProgress, SnapshotHistory } from './api';
 
 export type { FetchInfo } from './api';
@@ -49,6 +49,9 @@ function failedState(error: unknown): HistoryState {
   return { status: 'failed', error: error instanceof Error ? error : new Error(String(error)) };
 }
 
+const CANCELLED_MESSAGE = 'Loading was cancelled.';
+const TIMEOUT_MESSAGE = `Loading took longer than ${REQUEST_TIMEOUT_MS / 1000} seconds and stopped. Check the data source address and your connection, then try again.`;
+
 interface Loaded {
   source: string;
   state: KeptState;
@@ -64,10 +67,13 @@ function useHistoryRequest(initial: { source: string } | null) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Download progress while the current request reads its body (#110).
   const [progress, setProgress] = useState<LoadProgress | null>(null);
+  // Cancels the request that is running now (#109).
+  const cancelRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!request) return;
     let current = true;
+    const controller = new AbortController();
     const finish = (state: HistoryState) => {
       if (!current) return;
       const at = new Date();
@@ -76,6 +82,16 @@ function useHistoryRequest(initial: { source: string } | null) {
       if (state.status === 'ready' || state.status === 'index') setLoaded({ source: request.source, state, loadedAt: at });
       else if (state.status === 'empty') setLoaded(null);
     };
+    // A timeout or a cancel stops the request and shows its own message, never the new source's error.
+    const stop = (error: Error) => {
+      if (!current) return;
+      current = false;
+      controller.abort();
+      setProgress(null);
+      setResult({ request, state: { status: 'failed', error }, at: new Date() });
+    };
+    const timer = window.setTimeout(() => stop(new Error(TIMEOUT_MESSAGE)), REQUEST_TIMEOUT_MS);
+    cancelRef.current = () => stop(new Error(CANCELLED_MESSAGE));
     let expected = request.source;
     try {
       expected = resolveDataSource(request.source);
@@ -86,13 +102,23 @@ function useHistoryRequest(initial: { source: string } | null) {
       if (current && source === expected) setProgress({ received, total });
     });
     const loadPromise = isIndexSource(request.source)
-      ? fetchHistorySet(request.source)
-      : fetchSnapshotHistory(request.source).then(history => ({ kind: 'history' as const, history }));
+      ? fetchHistorySet(request.source, undefined, controller.signal)
+      : fetchSnapshotHistory(request.source, undefined, undefined, controller.signal).then(history => ({ kind: 'history' as const, history }));
     loadPromise.then(
-      result => finish(loadedState(request.source, result)),
-      (error: unknown) => finish(failedState(error)),
+      result => { if (current) window.clearTimeout(timer); finish(loadedState(request.source, result)); },
+      (error: unknown) => {
+        if (!current) return;
+        window.clearTimeout(timer);
+        finish(failedState(error));
+      },
     );
-    return () => { current = false; unsubscribe(); };
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+      controller.abort();
+      cancelRef.current = () => {};
+      unsubscribe();
+    };
   }, [request]);
 
   const load = useCallback((source: string) => {
@@ -100,6 +126,7 @@ function useHistoryRequest(initial: { source: string } | null) {
     setProgress(null);
     setRequest({ source });
   }, []);
+  const cancel = useCallback(() => cancelRef.current(), []);
   const clear = useCallback(() => {
     setLoaded(null);
     setProgress(null);
@@ -120,7 +147,7 @@ function useHistoryRequest(initial: { source: string } | null) {
     refresh = { status: 'failed', error: answer.state.error, failedAt: answer.at, loadedAt: loaded.loadedAt };
     state = loaded.state;
   }
-  return { request, latest, state, refresh, load, clear, progress };
+  return { request, latest, state, refresh, load, cancel, clear, progress };
 }
 
 // Loads the history of a source: '' is the sample data, shown first. load() with the same source
@@ -132,9 +159,10 @@ export function useHistory(): {
   refresh: RefreshState | null;
   progress: LoadProgress | null;
   load: (source: string) => void;
+  cancel: () => void;
 } {
-  const { request, state, refresh, load, progress } = useHistoryRequest({ source: '' });
-  return { source: request?.source ?? '', state: state ?? LOADING, refresh, load, progress };
+  const { request, state, refresh, load, cancel, progress } = useHistoryRequest({ source: '' });
+  return { source: request?.source ?? '', state: state ?? LOADING, refresh, load, cancel, progress };
 }
 
 // A second, independent history, empty until a source is loaded: its loading and errors never

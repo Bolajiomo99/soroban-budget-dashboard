@@ -60,20 +60,16 @@ describe('security headers in vercel.json', () => {
     expect(csp.get('base-uri')).toEqual(["'self'"]);
     expect(csp.get('form-action')).toEqual(["'self'"]);
     expect(csp.get('frame-ancestors')).toEqual(["'none'"]);
-    expect(csp.get('font-src')).toEqual(["'self'", 'https://fonts.gstatic.com']);
+    expect(csp.get('font-src')).toEqual(["'self'"]);
     expect(csp.get('img-src')).toEqual(["'self'", 'data:']);
     expect(csp.get('connect-src')).toEqual(["'self'", 'https:']);
 
-    const style = csp.get('style-src') ?? [];
-    expect(style).toContain("'self'");
-    expect(style).toContain('https://fonts.googleapis.com');
-    expect(style).not.toContain('http:');
-    expect(style).not.toContain('*');
-    expect(style).not.toContain("'unsafe-eval'");
-    expect(style.every(token => ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'].includes(token))).toBe(true);
+    // No 'unsafe-inline': React and Recharts set styles from code, which the policy does not limit.
+    expect(csp.get('style-src')).toEqual(["'self'"]);
 
     for (const tokens of csp.values()) {
       expect(tokens).not.toContain("'unsafe-eval'");
+      expect(tokens).not.toContain("'unsafe-inline'");
       expect(tokens).not.toContain('*');
       expect(tokens).not.toContain('http:');
     }

@@ -3,6 +3,8 @@ import type { Snapshot } from '../api';
 import { Time } from './Time';
 import { METRIC_LABELS, REGRESSION_LIMIT_PCT } from '../metrics';
 import type { RegressionOffender, RegressionSummary } from '../metrics';
+import type { Fall } from '../improvements';
+import LatestFalls from './LatestFalls';
 import { copiedNumber, formatChange, METRIC_UNITS } from '../numbers';
 import { useI18n } from '../i18n';
 
@@ -26,6 +28,8 @@ interface StatusCardsProps {
   regression: RegressionSummary;
   // The functions behind a regression, in the order the card lists them.
   offenders: RegressionOffender[];
+  // Falls since the previous snapshot, shown below the regression state and never above it (#121).
+  falls?: Fall[];
   // Opens a function's history, as the trend alerts do.
   onSelect: (name: string) => void;
   functionCount: number;
@@ -35,7 +39,7 @@ interface StatusCardsProps {
   regressionLimitPct?: number;
 }
 
-function StatusCards({ latestSnapshot, regression, offenders, onSelect, functionCount, regressionDetail, regressionLimitPct = REGRESSION_LIMIT_PCT }: StatusCardsProps) {
+function StatusCards({ latestSnapshot, regression, offenders, falls = [], onSelect, functionCount, regressionDetail, regressionLimitPct = REGRESSION_LIMIT_PCT }: StatusCardsProps) {
   const { t } = useI18n();
   // With a single snapshot there is nothing to compare, so no regression state either.
   const hasComparison = regression.comparable;
@@ -114,6 +118,7 @@ function StatusCards({ latestSnapshot, regression, offenders, onSelect, function
             )}
           </div>
         )}
+        <LatestFalls falls={falls} quiet={regression.hasRegression} onSelect={onSelect} />
       </div>
 
       <div className="glass-panel p-6 flex flex-col justify-center relative overflow-hidden group hover:border-accent transition-all duration-300">

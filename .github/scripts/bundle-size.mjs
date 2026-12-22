@@ -14,6 +14,9 @@ function kindOf(file) {
   const ext = extname(file);
   if (ext === '.js') return 'scripts';
   if (ext === '.css') return 'styles';
+  if (ext === '.woff2') return 'fonts';
+  // Loaded by chats and home screens, not by a visit to the page.
+  if (/^(link-preview|icon-\d+|apple-touch-icon)\.png$/.test(file)) return 'previews';
   return 'other';
 }
 

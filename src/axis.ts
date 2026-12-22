@@ -20,39 +20,40 @@ function measured(values: (number | null)[]): number[] {
   return values.filter((v): v is number => v !== null && Number.isFinite(v));
 }
 
-// A whole-number step of 1, 2 or 5 times a power of ten, at least `raw`.
-export function niceStep(raw: number): number {
-  if (!(raw > 0)) return 1;
+// A step of 1, 2 or 5 times a power of ten, at least `raw`. With fractions, the step may be
+// below 1, so a percentage share such as 0.75 keeps its decimals.
+export function niceStep(raw: number, fractional = false): number {
+  if (!(raw > 0)) return fractional ? 0.1 : 1;
   const power = 10 ** Math.floor(Math.log10(raw));
   const fraction = raw / power;
   const step = (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * power;
-  return Math.max(1, Math.round(step));
+  return fractional ? step : Math.max(1, Math.round(step));
 }
 
 function linearTicks(low: number, high: number, step: number): number[] {
   const ticks: number[] = [];
-  for (let v = low; v <= high; v += step) ticks.push(v);
+  for (let i = 0; low + i * step <= high + step / 1e6; i++) ticks.push(Number((low + i * step).toPrecision(12)));
   return ticks;
 }
 
 // About four steps from `low` to the values' top, with at least one step of room above the
 // highest value and, when fitting, below the lowest. Never below zero.
-function linearAxis(min: number, max: number, fromZero: boolean): Axis {
+function linearAxis(min: number, max: number, fromZero: boolean, fractional: boolean): Axis {
   if (min === max) {
     if (max === 0) return { domain: [0, 1], ticks: [0, 1] };
     if (fromZero) {
-      const step = niceStep(max / 4);
+      const step = niceStep(max / 4, fractional);
       const high = (Math.floor(max / step) + 1) * step;
       return { domain: [0, high], ticks: linearTicks(0, high, step) };
     }
     // A flat series sits in the middle, with a range of about a tenth of its value.
-    const step = niceStep(max / 20);
+    const step = niceStep(max / 20, fractional);
     const low = Math.max(0, (Math.floor(max / step) - 2) * step);
     const high = (Math.ceil(max / step) + 2) * step;
     return { domain: [low, high], ticks: linearTicks(low, high, step) };
   }
   const low = fromZero ? 0 : min;
-  const step = niceStep((max - low) / 4);
+  const step = niceStep((max - low) / 4, fractional);
   const top = (Math.floor(max / step) + 1) * step;
   const bottom = fromZero ? 0 : Math.max(0, (Math.ceil(min / step) - 1) * step);
   return { domain: [bottom, top], ticks: linearTicks(bottom, top, step) };
@@ -71,13 +72,13 @@ function logAxis(min: number, max: number): Axis {
 
 // The axis for the measured values in `values` (null is a gap: not reported). `null` when
 // nothing was measured, so the chart can say so instead of drawing an empty axis.
-export function computeAxis(values: (number | null)[], mode: AxisMode): Axis | null {
+export function computeAxis(values: (number | null)[], mode: AxisMode, fractional = false): Axis | null {
   const v = measured(values);
   if (v.length === 0) return null;
   const min = Math.min(...v);
   const max = Math.max(...v);
   if (mode === 'log' && logUseful(values)) return logAxis(min, max);
-  return linearAxis(min, max, mode !== 'fit');
+  return linearAxis(min, max, mode !== 'fit', fractional);
 }
 
 // A logarithmic scale only helps when the values span at least a factor of ten.

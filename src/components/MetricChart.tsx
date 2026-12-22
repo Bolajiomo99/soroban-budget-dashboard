@@ -68,6 +68,11 @@ interface MetricChartProps {
   // Identifies the chart to `onModeChange`, which stays the same function between renders (D15).
   chartId: string;
   onModeChange: (chartId: string, mode: AxisMode) => void;
+  // Values are percentages (a share of the network cap): decimals stay, and each value is written
+  // with a percent sign.
+  percentUnit?: boolean;
+  // A horizontal line at a documented threshold (not a measurement), with its label.
+  thresholdLine?: { value: number; label: string };
 }
 
 // Larger labels on the full screen, so they can be read from across a room.
@@ -76,6 +81,11 @@ const fontSize = (large: boolean) => (large ? 14 : 10);
 // The same wording and rounding as the tables (numbers.ts).
 function percent(value: number): string {
   return formatChange(value) ?? '';
+}
+
+// A share of the network cap: plain percentage points, with its decimals (0.75 is 0.75%, not 1%).
+function shareText(value: number, locale?: string): string {
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(value)}%`;
 }
 
 function riseOf(row: SeriesRow | undefined, series: string): number | null {
@@ -116,9 +126,9 @@ function pointDot(s: MetricSeries, markers: boolean, radius: number, circles = t
 }
 
 // A short description of each series for screen readers, since the chart itself is an image.
-function textAlternative(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: NumberSettings, bases?: Record<string, RelativeBase>, markers?: boolean, sum?: boolean, hidden = false, regressionLimitPct = REGRESSION_LIMIT_PCT): string {
+function textAlternative(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: NumberSettings, bases?: Record<string, RelativeBase>, markers?: boolean, sum?: boolean, hidden = false, regressionLimitPct = REGRESSION_LIMIT_PCT, percentUnit?: boolean): string {
   if (hidden) return `${s.name}: hidden from the chart.`;
-  return `${describe(data, s, unit, settings, bases)}${markers ? regressionText(data, s, sum, regressionLimitPct) : ''}`;
+  return `${describe(data, s, unit, settings, bases, percentUnit)}${markers ? regressionText(data, s, sum, regressionLimitPct) : ''}`;
 }
 
 function regressionText(data: SeriesRow[], s: MetricSeries, sum?: boolean, limitPct = REGRESSION_LIMIT_PCT): string {
@@ -130,7 +140,7 @@ function regressionText(data: SeriesRow[], s: MetricSeries, sum?: boolean, limit
   return ` Rose by more than ${limitPct}% since the previous measurement${sum ? ' (the sum over all functions)' : ''}: ${rises.join(', ')}.`;
 }
 
-function describe(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: NumberSettings, bases?: Record<string, RelativeBase>): string {
+function describe(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: NumberSettings, bases?: Record<string, RelativeBase>, percentUnit?: boolean): string {
   const known = data.filter(point => typeof point[s.key] === 'number');
   const base = bases?.[s.key];
   if (base?.status === 'zero') return `${s.name}: every known value is 0, so no percent change can be shown.`;
@@ -140,14 +150,16 @@ function describe(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: Numb
   if (base?.status === 'ok') {
     return `${s.name}: ${percent(last[s.key] as number)} at ${last.commit} since ${base.commit}.`;
   }
-  return `${s.name}: ${exactNumber(first[s.key] as number, unit, settings.locale)} at ${first.commit}, ${exactNumber(last[s.key] as number, unit, settings.locale)} at ${last.commit}.`;
+  const exact = (value: number) => (percentUnit ? shareText(value, settings.locale) : exactNumber(value, unit, settings.locale));
+  return `${s.name}: ${exact(first[s.key] as number)} at ${first.commit}, ${exact(last[s.key] as number)} at ${last.commit}.`;
 }
 
-function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, onHover, onPin, mode, chartId, onModeChange, markers = false, sum = false, times, commitNotes, regressionLimitPct = REGRESSION_LIMIT_PCT, releases, changes }: MetricChartProps) {
-  const reduceMotion = usePrefersReducedMotion();
+function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, onHover, onPin, mode, chartId, onModeChange, markers = false, sum = false, times, commitNotes, regressionLimitPct = REGRESSION_LIMIT_PCT, releases, changes, percentUnit = false, thresholdLine }: MetricChartProps) {
   const settings = useContext(NumberSettingsContext);
   // The chart's units are the metrics' own: instructions, bytes or entries.
   const numberUnit = unit as Unit;
+  const exactValue = (value: number) => (percentUnit ? shareText(value, settings.locale) : exactNumber(value, numberUnit, settings.locale));
+  const shortValue = (value: number) => (percentUnit ? shareText(value, settings.locale) : shortNumber(value, numberUnit, settings));
   const sectionRef = useRef<HTMLElement>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const handleDownload = () => {
@@ -232,8 +244,8 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
   const fallback: AxisMode = fitAxis ? 'fit' : DEFAULT_AXIS_MODE;
   // A Log choice falls back to the default where the values span less than a factor of ten.
   const effectiveMode = mode === undefined || (mode === 'log' && !canLog) ? fallback : mode;
-  // Null in the relative view, which keeps its own axis.
-  const axis = computeAxis(values, effectiveMode);
+  // Null in the relative view, which keeps its own axis. A threshold line stays in view.
+  const axis = computeAxis(thresholdLine ? [...values, thresholdLine.value] : values, effectiveMode, percentUnit);
 
   const marked = markers && data.some(row => series.some(s => riseOf(row, s.key) !== null));
   // The measured width of the chart on the page and on the full screen (null until measured):
@@ -287,7 +299,7 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
           )}
           {axis && effectiveMode === 'fit' && axis.domain[0] > 0 && (
             <p className="text-xs text-accent/80 mb-2">
-              Axis starts at {exactNumber(axis.domain[0], numberUnit, settings.locale)}, not at zero: differences look larger than they are.
+              Axis starts at {exactValue(axis.domain[0])}, not at zero: differences look larger than they are.
             </p>
           )}
           {axis && effectiveMode === 'log' && (
@@ -336,11 +348,11 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
                 <YAxis
                   stroke="var(--accent)"
                   tick={{ fill: 'var(--accent)', fontSize: fontSize(large), fontFamily: 'monospace' }}
-                  tickFormatter={(value: number) => (relative ? percent(value) : shortNumber(value, numberUnit, settings))}
+                  tickFormatter={(value: number) => (relative ? percent(value) : shortValue(value))}
                   axisLine={{ stroke: 'var(--accent)', strokeOpacity: 0.3 }}
                   tickLine={false}
                   tickMargin={12}
-                  allowDecimals={relative}
+                  allowDecimals={relative || percentUnit}
                   scale={axis && effectiveMode === 'log' ? 'symlog' : 'linear'}
                   domain={axis ? axis.domain : ['auto', 'auto']}
                   ticks={axis?.ticks}
@@ -366,7 +378,7 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
                   labelStyle={{ color: 'var(--accent)', marginBottom: '8px', fontWeight: 'bold', fontSize: '12px' }}
                   formatter={(value, _name, item) => {
                     const n = Number(value);
-                    const text = !relative ? exactNumber(n, numberUnit, settings.locale) : n === 0 ? '0% (no change)' : percent(n);
+                    const text = !relative ? exactValue(n) : n === 0 ? '0% (no change)' : percent(n);
                     const rise = markers ? riseOf(item.payload as SeriesRow | undefined, String(item.dataKey)) : null;
                     const change = changesOf(item.payload)?.series[String(item.dataKey)];
                     const changed = change ? changeText(change, sum) : '';
@@ -408,6 +420,14 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
                     strokeOpacity={0.6}
                     strokeDasharray="2 4"
                     label={{ value: '0% no change', position: 'insideTopRight', fill: 'var(--ink)', fontSize: 10, fontFamily: 'monospace' }}
+                  />
+                )}
+                {thresholdLine && (
+                  <ReferenceLine
+                    y={thresholdLine.value}
+                    stroke="var(--alert)"
+                    strokeDasharray="6 4"
+                    label={{ value: thresholdLine.label, position: 'insideTopRight', fill: 'var(--alert)', fontSize: 10, fontFamily: 'monospace' }}
                   />
                 )}
                 {series.map(s => {
@@ -456,8 +476,13 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
           {notes.map(note => (
             <p key={note} className={`${large ? 'text-xs' : 'text-[10px]'} text-accent/70 uppercase mt-2`}>{note}</p>
           ))}
+          {thresholdLine && (
+            <p className="text-[10px] text-accent/70 uppercase mt-2">
+              The dashed line ({thresholdLine.label}) is a documented threshold, not a measurement.
+            </p>
+          )}
           <ul className="sr-only" aria-label={`${title} summary`}>
-            {series.map(s => <li key={s.key}>{textAlternative(data, s, numberUnit, settings, bases, markers, sum, hidden.has(s.key), regressionLimitPct)}</li>)}
+            {series.map(s => <li key={s.key}>{textAlternative(data, s, numberUnit, settings, bases, markers, sum, hidden.has(s.key), regressionLimitPct, percentUnit)}</li>)}
           </ul>
         </>
       ) : (
