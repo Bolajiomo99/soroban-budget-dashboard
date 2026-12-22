@@ -61,11 +61,22 @@ describe('metricValue', () => {
 });
 
 describe('toChartPoints', () => {
-  it('builds one point per snapshot with a short commit label', () => {
+  it('builds one point per snapshot with a short commit label and its time', () => {
     const points = toChartPoints([snapshot([fn('mint')])], 'all');
     expect(points).toEqual([
-      { commit: 'abcdef0', cpu_instructions: 100, read_bytes: 40, write_bytes: 20, read_entries: 3, write_entries: 1 },
+      { commit: 'abcdef0', generatedAt: '2026-10-27T12:00:00Z', cpu_instructions: 100, read_bytes: 40, write_bytes: 20, read_entries: 3, write_entries: 1 },
     ]);
+  });
+
+  it('carries generated_at through as written, including an empty or unreadable one', () => {
+    const points = toChartPoints([
+      { ...snapshot([fn('mint')]), generated_at: '' },
+      { ...snapshot([fn('mint', { cpu_instructions: 120 })]), generated_at: 'dynamic' },
+      { ...snapshot([]), generated_at: '2026-10-28T09:30:00Z' },
+    ], 'mint');
+    expect(points.map(p => p.generatedAt)).toEqual(['', 'dynamic', '2026-10-28T09:30:00Z']);
+    // The time is data for the tooltip, not a value: a gap stays a gap.
+    expect(points.map(p => p.cpu_instructions)).toEqual([100, 120, null]);
   });
 });
 
@@ -395,7 +406,7 @@ describe('groupFunctionSummaries', () => {
 
 describe('toRelativePoints', () => {
   function point(commit: string, cpu: number | null, reads: number | null = null): ChartPoint {
-    return { commit, cpu_instructions: cpu, read_bytes: reads, write_bytes: null, read_entries: null, write_entries: null };
+    return { commit, generatedAt: '2026-10-27T12:00:00Z', cpu_instructions: cpu, read_bytes: reads, write_bytes: null, read_entries: null, write_entries: null };
   }
 
   it('gives percent change since the first point', () => {
@@ -473,6 +484,25 @@ describe('comparisonRows', () => {
 
   it('is empty for an empty history', () => {
     expect(comparisonRows([], ['mint'], 'cpu_instructions')).toEqual([]);
+  });
+});
+
+describe('chart rows carry each snapshot\'s time', () => {
+  // Every chart's rows hold generated_at, so each tooltip can say when a snapshot was measured (#63).
+  const snaps = [
+    { ...snapshotAt('aaaaaaa111', [fn('mint'), fn('generatedAt')]), generated_at: '2026-10-01T08:00:00Z' },
+    { ...snapshotAt('bbbbbbb222', [fn('mint')]), generated_at: '' },
+  ];
+
+  it('in comparison, stacked and memory rows, without becoming a series', () => {
+    expect(comparisonRows(snaps, ['mint', 'generatedAt'], 'cpu_instructions').map(r => r.generatedAt)).toEqual(['2026-10-01T08:00:00Z', '']);
+    expect(stackedSeries(snaps, 'cpu_instructions', false).rows.map(r => r.generatedAt)).toEqual(['2026-10-01T08:00:00Z', '']);
+    expect(memoryRows(snaps, 'all').map(r => r.generatedAt)).toEqual(['2026-10-01T08:00:00Z', '']);
+    // A function named generatedAt keeps its own key, so its values never overwrite the time.
+    const [first, second] = comparisonRows(snaps, ['mint', 'generatedAt'], 'cpu_instructions');
+    expect(first[functionKey('generatedAt')]).toBe(100);
+    expect(second[functionKey('generatedAt')]).toBeNull();
+    expect(stackedSeries(snaps, 'cpu_instructions', false).parts.map(p => p.key)).not.toContain('generatedAt');
   });
 });
 
@@ -808,10 +838,11 @@ describe('memory', () => {
       snapshotAt('aaaaaaa111', [fn('a', { memory_bytes: 100 }), fn('b', { memory_bytes: null })]),
       snapshotAt('bbbbbbb222', [fn('a', { memory_bytes: 110 }), fn('b', { memory_bytes: 40 })]),
     ];
-    expect(memoryRows(snapshots, 'all')).toEqual([{ commit: 'aaaaaaa', [MEMORY_KEY]: null }, { commit: 'bbbbbbb', [MEMORY_KEY]: 150 }]);
+    const at = '2026-10-27T12:00:00Z';
+    expect(memoryRows(snapshots, 'all')).toEqual([{ commit: 'aaaaaaa', generatedAt: at, [MEMORY_KEY]: null }, { commit: 'bbbbbbb', generatedAt: at, [MEMORY_KEY]: 150 }]);
     expect(memoryRows(snapshots, ['a', 'b'])).toEqual([
-      { commit: 'aaaaaaa', [functionKey('a')]: 100, [functionKey('b')]: null },
-      { commit: 'bbbbbbb', [functionKey('a')]: 110, [functionKey('b')]: 40 },
+      { commit: 'aaaaaaa', generatedAt: at, [functionKey('a')]: 100, [functionKey('b')]: null },
+      { commit: 'bbbbbbb', generatedAt: at, [functionKey('a')]: 110, [functionKey('b')]: 40 },
     ]);
   });
 

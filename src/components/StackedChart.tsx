@@ -11,7 +11,9 @@ import { pointIndex, SYNC_ID } from '../chartSync';
 import { exactNumber, METRIC_UNITS, shortNumber } from '../numbers';
 import { NumberSettingsContext } from '../numberContext';
 import { ReleaseMarkerLine, ReleaseMarkerList } from './ReleaseMarkers';
+import { pointLabel } from '../tooltipChange';
 import type { ReleaseMarker } from './ReleaseMarkers';
+import { COMMIT_AXIS, commitTick } from '../chartAxis';
 
 interface StackedChartProps {
   title: string;
@@ -89,7 +91,7 @@ function StackedChart({ title, unit, metric, snapshots, pinnedIndex, onHover, on
                 ))}
               </defs>
               <CartesianGrid strokeDasharray="2 2" stroke="color-mix(in_srgb,var(--accent)_10%,transparent)" vertical={false} />
-              <XAxis dataKey="commit" stroke="var(--accent)" tick={axisTick(large)} tickMargin={12} axisLine={{ stroke: 'var(--accent)', strokeOpacity: 0.3 }} tickLine={false} />
+              <XAxis dataKey="commit" {...COMMIT_AXIS} tickFormatter={commitTick} stroke="var(--accent)" tick={axisTick(large)} tickMargin={12} axisLine={{ stroke: 'var(--accent)', strokeOpacity: 0.3 }} tickLine={false} />
               <YAxis
                 stroke="var(--accent)"
                 tick={axisTick(large)}
@@ -105,6 +107,7 @@ function StackedChart({ title, unit, metric, snapshots, pinnedIndex, onHover, on
                 itemStyle={{ color: 'var(--ink)', padding: '4px 0', fontSize: '12px' }}
                 labelStyle={{ color: 'var(--accent)', marginBottom: '8px', fontWeight: 'bold', fontSize: '12px' }}
                 formatter={(value) => exactNumber(Number(value), numberUnit, settings.locale)}
+                labelFormatter={(label, payload) => pointLabel(String(label), payload?.[0]?.payload?.generatedAt)}
                 cursor={{ fill: 'color-mix(in_srgb,var(--accent)_8%,transparent)' }}
                 itemSorter={item => -rank(item.dataKey)}
                 allowEscapeViewBox={{ x: false, y: false }}

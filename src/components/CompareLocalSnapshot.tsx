@@ -5,6 +5,7 @@ import { parseLocalSnapshot } from '../api';
 import { compareFunctionNames, functionHistory, METRIC_KEYS } from '../metrics';
 import { formatChange } from '../changeFormat';
 import { shortCommit } from '../notes';
+import ScrollBox from './ScrollBox';
 
 interface LocalEntry {
   id: string;
@@ -131,7 +132,7 @@ function CompareLocalSnapshot({ history }: CompareLocalSnapshotProps) {
           {comparisons.length === 0 ? (
             <p className="text-xs text-accent/70 mt-4">The local snapshot has no functions to compare.</p>
           ) : (
-            <div className="overflow-x-auto mt-4">
+            <ScrollBox label="Local snapshot comparison" className="overflow-x-auto mt-4">
               <table className="w-full border-collapse font-mono">
                 <caption className="sr-only">Per-function changes from the latest history snapshot to the local snapshot</caption>
                 <thead>
@@ -163,7 +164,7 @@ function CompareLocalSnapshot({ history }: CompareLocalSnapshotProps) {
                   }))}
                 </tbody>
               </table>
-            </div>
+            </ScrollBox>
           )}
         </>
       )}

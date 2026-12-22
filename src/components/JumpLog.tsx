@@ -4,6 +4,7 @@ import type { Snapshot } from '../api';
 import { METRIC_LABELS, metricJumps, sortJumps } from '../metrics';
 import type { JumpSort } from '../metrics';
 import { Time } from './Time';
+import ScrollBox from './ScrollBox';
 
 const PAGE = 20;
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
@@ -71,7 +72,7 @@ function JumpLog({ snapshots, limitPct, onOpen }: JumpLogProps) {
         </p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <ScrollBox label={`Past cost jumps above ${limitPct}%`} className="overflow-x-auto">
             <table className="w-full border-collapse font-mono">
               <caption className="sr-only">Past cost jumps above {limitPct}%</caption>
               <thead>
@@ -115,7 +116,7 @@ function JumpLog({ snapshots, limitPct, onOpen }: JumpLogProps) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollBox>
           {jumps.length > PAGE && !showAll && (
             <button type="button" onClick={() => setShowAll(true)} className="glass-button mt-3 px-3 py-2 text-xs uppercase">
               Show all {jumps.length} jumps

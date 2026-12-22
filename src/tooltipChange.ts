@@ -1,7 +1,7 @@
 import type { SeriesChange } from './metrics';
 import { formatDelta } from './changeFormat';
 import { formatChange } from './numbers';
-import { formatFull } from './timeAxis';
+import { formatFull, parseTime } from './timeAxis';
 
 // What the chart tooltip shows for one row of data (#125): its full commit, its time and each
 // series' change since the previous measurement, keyed by series key.
@@ -11,9 +11,16 @@ export interface TooltipChanges {
   series: Record<string, SeriesChange>;
 }
 
-export function timeText(generatedAt: string): string {
-  const time = Date.parse(generatedAt);
-  return Number.isNaN(time) ? 'time not recorded' : formatFull(time);
+// When a snapshot was measured, read as the time axis reads it: '', a word or a stray number is
+// no time, so the tooltip never shows "Invalid Date" or a made-up year.
+export function timeText(generatedAt: unknown): string {
+  const time = parseTime(generatedAt);
+  return time === null ? 'time not recorded' : formatFull(time);
+}
+
+// The first line of a tooltip on a commit axis: the commit and when its snapshot was measured.
+export function pointLabel(commit: string, generatedAt: unknown): string {
+  return `${commit || 'commit not recorded'} · ${timeText(generatedAt)}`;
 }
 
 // A series' change in the tooltip: the absolute change and the percentage since the previous

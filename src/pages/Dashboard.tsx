@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback, useContext, useRef } from 'react';
+import { useState, useMemo, useCallback, useContext, useEffect, useRef } from 'react';
+import type { MouseEvent } from 'react';
 import { ArrowLeft, ChevronDown, Zap, Clock, FlaskConical, ScanSearch } from 'lucide-react';
 import type { GithubTag, SnapshotHistory } from '../api';
 import { fetchGithubTags, githubRepoFromUrl, resolveDataSource } from '../api';
@@ -19,6 +20,8 @@ import MetricChart from '../components/MetricChart';
 import FunctionPicker from '../components/FunctionPicker';
 import StackedChart from '../components/StackedChart';
 import { FunctionHistoryTable, FunctionsTable, SnapshotDetails } from '../components/FunctionTables';
+import { DENSE_POINTS } from '../chartDensity';
+import { FUNCTIONS_HEADING_ID, historyHeadingId } from '../focusTargets';
 import HeatMap from '../components/HeatMap';
 import { sortByTime } from '../timeAxis';
 import { EmptyScreen, ErrorScreen, LoadingScreen, RateLimitedScreen } from '../components/StateScreens';
@@ -423,8 +426,37 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
     { key: 'write_entries', name: t('metric.write_entries'), color: 'var(--alert)', dash: '6 4' },
   ], [t]);
 
-  const onSelect = useCallback((name: string) => onSelectionChange(name === 'all' ? [] : [name]), [onSelectionChange]);
+  // Where focus goes once the view has changed (#56). Opening a function's history from a table
+  // row, an alert or a card moves it to that history's heading; its "All functions" button returns
+  // it to the control that opened the history or, when that control is gone (a table row is
+  // redrawn), to the function's row, or else the Functions heading. Choosing functions in the
+  // picker leaves focus in the picker.
+  const pendingFocus = useRef<(() => void) | null>(null);
+  const historyOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const focus = pendingFocus.current;
+    pendingFocus.current = null;
+    focus?.();
+  }, [selection]);
+  const onSelect = useCallback((name: string) => {
+    if (name !== 'all') {
+      const active = document.activeElement;
+      historyOpener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      pendingFocus.current = () => document.getElementById(historyHeadingId(name))?.focus();
+    }
+    onSelectionChange(name === 'all' ? [] : [name]);
+  }, [onSelectionChange]);
   const showAllFunctions = useCallback(() => onSelectionChange([]), [onSelectionChange]);
+  const backToAllFunctions = useCallback((name: string) => {
+    const opener = historyOpener.current;
+    historyOpener.current = null;
+    pendingFocus.current = () => {
+      const row = [...document.querySelectorAll<HTMLElement>('[data-open-history]')].find(el => el.dataset.openHistory === name);
+      const target = opener?.isConnected ? opener : row ?? document.getElementById(FUNCTIONS_HEADING_ID);
+      target?.focus();
+    };
+    onSelectionChange([]);
+  }, [onSelectionChange]);
   const toggleCompared = (name: string) =>
     onSelectionChange(selection.includes(name) ? selection.filter(n => n !== name) : [...selection, name].slice(0, MAX_COMPARED));
   const tableResetKey = useMemo(() => ({ history, selection }), [history, selection]);
@@ -783,6 +815,11 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
         <p className="px-6 pt-4 text-[10px] text-accent/50 uppercase">
           {t('dashboard.pointAt')}
         </p>
+        {!stacked && chartSnapshots.length > DENSE_POINTS && (
+          <p role="note" aria-label={t('dashboard.denseAria')} className="px-6 pt-1 text-[10px] text-accent/50 uppercase">
+            {t('dashboard.denseNote', { count: chartSnapshots.length, limit: DENSE_POINTS })}
+          </p>
+        )}
         {selectedFunction === null ? (
           comparison.map(c => (
             <ErrorBoundary key={c.key} level="section" sectionName={`${c.title.includes('.') ? t(c.title) : c.title} chart`} resetKey={history}>
@@ -916,7 +953,7 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
                 key={h.name}
                 name={h.name}
                 rows={h.rows}
-                onBack={showAllFunctions}
+                onBack={backToAllFunctions}
                 highlightedIndex={pinnedIndex ?? hoveredIndex}
                 pinnedIndex={pinnedIndex}
                 onOpen={openSnapshot}
@@ -1117,13 +1154,20 @@ function Dashboard() {
     }
   };
 
+  // The skip link moves focus itself, so the address keeps no #main-content.
+  const skipToContent = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  };
+
   return (
     <div className="min-h-screen p-4 md:p-8 relative z-10 selection:bg-accent selection:text-on-accent">
+      <a href="#main-content" className="skip-link bg-surface text-accent border-2 border-accent px-4 py-3 font-bold uppercase tracking-widest" data-print="hide" onClick={skipToContent}>{t('nav.skip')}</a>
       <Header onApplySource={applySource} recentSources={recentSources} onRemoveRecent={removeRecent} onClearRecent={clearRecent} onShowShortcuts={() => setHelpOpen(true)} refreshing={refresh?.status === 'refreshing'} />
       {helpOpen && <ShortcutsHelp enabled={shortcutsEnabled} onEnabledChange={changeShortcutsEnabled} onClose={() => setHelpOpen(false)} />}
 
       <TimeSettingsContext.Provider value={{ ...timeSettings, locale: language }}>
-        <main className="max-w-7xl mx-auto space-y-8 relative z-10 font-mono">
+        <main id="main-content" tabIndex={-1} className="max-w-7xl mx-auto space-y-8 relative z-10 font-mono outline-none">
           <TimeControls settings={timeSettings} onChange={changeTimeSettings} />
           <ThresholdSettings thresholds={thresholds} onChange={changeThresholds} />
           {refresh?.status === 'failed' && <RefreshFailed refresh={refresh} />}

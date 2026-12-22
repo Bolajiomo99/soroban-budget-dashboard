@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Snapshot, SnapshotFunction } from './api';
 import { functionHistory, METRIC_KEYS, percentChange, seriesChanges } from './metrics';
-import { changeText } from './tooltipChange';
+import { changeText, pointLabel, timeText } from './tooltipChange';
+import { formatFull } from './timeAxis';
 
 function fn(name: string, cpu: number | null): SnapshotFunction {
   return { name, fixture_id: `${name}_fixture`, cpu_instructions: cpu as number, memory_bytes: null, read_bytes: 40, write_bytes: 20, read_entries: 3, write_entries: 1, pct_of_network_cap: 0 };
@@ -10,6 +11,29 @@ function fn(name: string, cpu: number | null): SnapshotFunction {
 function at(commit: string, functions: SnapshotFunction[]): Snapshot {
   return { schema_version: '2.0', network: 'testnet', generated_at: '2026-12-01T00:00:00Z', commit_sha: commit, functions };
 }
+
+describe('timeText', () => {
+  it('writes a valid generated_at as the axis does', () => {
+    expect(timeText('2026-10-27T12:00:00Z')).toBe(formatFull(Date.parse('2026-10-27T12:00:00Z')));
+  });
+
+  // Date.parse would read '5' as a day in 2001 and '2026' as 1 January: neither is a recorded time.
+  it.each(['', 'dynamic', '5', '2026', 'not a date', undefined, null, 1793102400000])('says %j was not recorded, never "Invalid Date"', value => {
+    expect(timeText(value)).toBe('time not recorded');
+  });
+});
+
+describe('pointLabel', () => {
+  it('gives the commit and when its snapshot was measured', () => {
+    expect(pointLabel('abc1234', '2026-10-27T12:00:00Z')).toBe(`abc1234 · ${formatFull(Date.parse('2026-10-27T12:00:00Z'))}`);
+  });
+
+  it('says what is missing instead of leaving it blank', () => {
+    expect(pointLabel('abc1234', '')).toBe('abc1234 · time not recorded');
+    expect(pointLabel('', '2026-10-27T12:00:00Z')).toBe(`commit not recorded · ${formatFull(Date.parse('2026-10-27T12:00:00Z'))}`);
+    expect(pointLabel('', '')).toBe('commit not recorded · time not recorded');
+  });
+});
 
 describe('percentChange', () => {
   it.each([

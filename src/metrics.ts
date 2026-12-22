@@ -12,7 +12,9 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
   write_entries: 'Read-write entries',
 };
 
-export type ChartPoint = { commit: string } & Record<MetricKey, number | null>;
+// generatedAt is the snapshot's generated_at as written (it may be '' or not a date), so the chart
+// tooltip can say when the snapshot was measured (#63); it is never drawn as a series.
+export type ChartPoint = { commit: string; generatedAt: string } & Record<MetricKey, number | null>;
 
 // Sensible ordering for case-sensitive function names: alphabetical and numeric-aware
 // (fn2 before fn10), ignoring case first and using the exact spelling to break ties,
@@ -101,7 +103,7 @@ export const MEMORY_KEY = 'memory_bytes';
 // or, for compared functions, under each function's key.
 export function memoryRows(snapshots: Snapshot[], selection: string | string[]): SeriesRow[] {
   return snapshots.map(snapshot => {
-    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7) };
+    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7), generatedAt: snapshot.generated_at };
     if (typeof selection === 'string') row[MEMORY_KEY] = memoryValue(snapshot, selection);
     else for (const name of selection) row[functionKey(name)] = memoryValue(snapshot, name);
     return row;
@@ -112,6 +114,7 @@ export function toChartPoints(snapshots: Snapshot[], selectedFunction: string, e
   return snapshots.map(snapshot => {
     const point: ChartPoint = {
       commit: snapshot.commit_sha.substring(0, 7),
+      generatedAt: snapshot.generated_at,
       cpu_instructions: null,
       read_bytes: null,
       write_bytes: null,
@@ -1001,7 +1004,7 @@ export function functionKey(name: string): string {
 // function alone, so a gap in one function's history stays a gap.
 export function comparisonRows(snapshots: Snapshot[], names: string[], key: MetricKey): SeriesRow[] {
   return snapshots.map(snapshot => {
-    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7) };
+    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7), generatedAt: snapshot.generated_at };
     for (const name of names) row[functionKey(name)] = metricValue(snapshot, name, key);
     return row;
   });
@@ -1045,7 +1048,7 @@ export function stackedSeries(snapshots: Snapshot[], key: MetricKey, openOther: 
   if (!openOther && grouped.length > 0) parts.push({ key: OTHER_KEY, label: `other (${grouped.length})`, members: grouped });
 
   const rows = snapshots.map((snapshot, i) => {
-    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7) };
+    const row: SeriesRow = { commit: snapshot.commit_sha.substring(0, 7), generatedAt: snapshot.generated_at };
     for (const part of parts) {
       // Repeated names are each in the total, so their part adds every entry with the name.
       const entries = known[i] ? snapshot.functions.filter(fn => part.members.includes(fn.name)) : [];

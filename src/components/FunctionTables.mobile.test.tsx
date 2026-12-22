@@ -205,6 +205,26 @@ describe('cards with a GitHub source', () => {
 });
 
 describe('FunctionHistoryTable on a small screen', () => {
+  it('shows the newest 50 cards of a long history, says how many there are, and shows all on request (#62)', () => {
+    fakeMatchMedia(true);
+    const long = Array.from({ length: 120 }, (_, i) => snapshot(`c${String(i).padStart(6, '0')}`, '2026-12-01T12:00:00Z', [fn('mint', { cpu_instructions: 1000 + i })]));
+    renderHistory(functionHistory(long, 'mint'));
+
+    const list = screen.getByRole('list', { name: 'Snapshots' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(50);
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('c000119');
+    expect(screen.getByRole('status', { name: 'Snapshots shown' })).toHaveTextContent('120 snapshots, newest 50 shown.');
+
+    const button = screen.getByRole('button', { name: 'Show all 120' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveAttribute('aria-controls', list.id);
+    fireEvent.click(button);
+
+    expect(within(list).getAllByRole('listitem')).toHaveLength(120);
+    expect(screen.getByRole('status', { name: 'Snapshots shown' })).toHaveTextContent('All 120 snapshots shown.');
+    expect(screen.getByRole('button', { name: 'Show the newest 50' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('shows one labelled card per snapshot, newest first, with the note', () => {
     fakeMatchMedia(true);
     const rows = functionHistory(HISTORY, 'mint');

@@ -7,6 +7,7 @@ import { compareValues, compareWarnings, latestFunctions, pairFunctions, sourceL
 import type { ComparedMetric, ManualPair, ProjectFunctions } from '../compare';
 import { useI18n } from '../i18n';
 import type { Translate } from '../i18n';
+import ScrollBox from './ScrollBox';
 
 function formatValue(value: number | null, t: Translate, locale: string): string {
   if (value === null) return t('compare.notReported');
@@ -167,7 +168,7 @@ function CompareProjects({ source, state }: CompareProjectsProps) {
               {pairing.pairs.length === 0 ? (
                 <p className="text-xs text-accent/70 mb-4">{t('compare.noSameName')}</p>
               ) : (
-                <div className="overflow-x-auto mb-4">
+                <ScrollBox label={t('compare.caption')} className="overflow-x-auto mb-4">
                   <table className="w-full border-collapse font-mono">
                     <caption className="sr-only">{t('compare.caption')}</caption>
                     <thead>
@@ -214,7 +215,7 @@ function CompareProjects({ source, state }: CompareProjectsProps) {
                   <p className="text-[10px] text-accent/50 mt-2">
                     {t('compare.vsNote')}
                   </p>
-                </div>
+                </ScrollBox>
               )}
 
               {(pairing.unpairedA.length > 0 || pairing.unpairedB.length > 0) && (

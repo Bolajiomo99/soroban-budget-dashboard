@@ -6,12 +6,32 @@ import { historyOrderInfo } from './snapshotOrder';
 // call gets a new Response.
 const githubFetch = vi.fn<typeof fetch>();
 
-function githubResponds(body: string, headers: Record<string, string> = {}, status = 200) {
+function githubResponds(body: string | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}, status = 200) {
   vi.stubGlobal('fetch', githubFetch);
-  githubFetch.mockImplementation(async () => new Response(body, {
-    status,
-    headers: { 'content-type': 'application/vnd.github.v3.raw; charset=utf-8', ...headers },
-  }));
+  const init = { status, headers: { 'content-type': 'application/vnd.github.v3.raw; charset=utf-8', ...headers } };
+  githubFetch.mockImplementation(async () => typeof body === 'string' ? new Response(body, init) : bytesResponse(body, init));
+}
+
+function bytesResponse(bytes: Uint8Array<ArrayBuffer>, init?: ResponseInit): Response {
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }), init);
+}
+
+// Makes real gzip bytes with the browser's own compressor, so the tests need no extra dependency.
+async function gzip(body: string | Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  const raw = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body);
+  const source = new ReadableStream({
+    start(controller) {
+      controller.enqueue(raw);
+      controller.close();
+    },
+  });
+  const compressed = source.pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(compressed).arrayBuffer());
 }
 
 function headers(values: Record<string, string | undefined>) {
@@ -476,6 +496,91 @@ describe('history size limit and progress', () => {
       unsubscribe();
     }
     expect(seen.at(-1)).toEqual({ received: new TextEncoder().encode(body).byteLength, total: null });
+  });
+});
+
+describe('compressed histories', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    githubFetch.mockReset();
+    clearGithubCache();
+  });
+
+  it('reads a gzipped history from an https:// URL', async () => {
+    const history = { snapshots: [snapshot('2.0', { functions: [validFn()] })] };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bytesResponse(await gzip(JSON.stringify(history)))));
+
+    await expect(fetchSnapshotHistory('https://example.test/history.json.gz')).resolves.toEqual(history);
+  });
+
+  it('reads a gzipped history from a github:// URL', async () => {
+    const history = { snapshots: [snapshot('2.0')] };
+    githubResponds(await gzip(JSON.stringify(history)), { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=60' });
+
+    await expect(fetchSnapshotHistory('github://owner/repo/main/history.json.gz')).resolves.toEqual(history);
+    expect(githubFetch).toHaveBeenCalledExactlyOnceWith(
+      'https://api.github.com/repos/owner/repo/contents/history.json.gz?ref=main',
+      { headers: { Accept: 'application/vnd.github.v3.raw' } },
+    );
+  });
+
+  it.each([
+    { name: 'plain JSON from a .gz URL', url: 'https://example.test/history.json.gz', plain: true },
+    { name: 'gzip bytes from a .json URL', url: 'https://example.test/history.json', plain: false },
+  ])('detects compression by magic bytes: $name', async ({ url, plain }) => {
+    const body = JSON.stringify({ snapshots: [] });
+    const bytes = plain ? new Uint8Array(new TextEncoder().encode(body)) : await gzip(body);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bytesResponse(bytes)));
+
+    await expect(fetchSnapshotHistory(url)).resolves.toEqual({ snapshots: [] });
+  });
+
+  it('detects magic bytes split across response chunks', async () => {
+    const bytes = await gzip('{"snapshots":[]}');
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 1));
+        controller.enqueue(bytes.slice(1));
+        controller.close();
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(stream)));
+
+    await expect(fetchSnapshotHistory('https://example.test/history.json')).resolves.toEqual({ snapshots: [] });
+  });
+
+  it.each([
+    { name: 'truncated gzip', damaged: async () => {
+      const bytes = await gzip('{"snapshots":[]}');
+      return bytes.slice(0, bytes.length - 8);
+    } },
+    { name: 'a gzip header followed by garbage', damaged: async () => new Uint8Array([0x1f, 0x8b, 0, 0, 0, 0, 0, 0, 0, 0]) },
+  ])('reports damaged gzip data: $name', async ({ damaged }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bytesResponse(await damaged())));
+
+    await expect(fetchSnapshotHistory('https://example.test/history.json.gz')).rejects.toThrow(/damaged or is not valid gzip data/);
+  });
+
+  it('reports a damaged gzip history read from github://', async () => {
+    const bytes = await gzip('{"snapshots":[]}');
+    githubResponds(bytes.slice(0, bytes.length - 8));
+
+    await expect(fetchSnapshotHistory('github://owner/repo/main/history.json.gz')).rejects.toThrow(/GitHub API fetch failed: The compressed history is damaged/);
+  });
+
+  it('stops when the decompressed history exceeds the limit', async () => {
+    const compressed = await gzip(new Uint8Array(MAX_HISTORY_BYTES + 1).fill(32));
+    expect(compressed.byteLength).toBeLessThan(MAX_HISTORY_BYTES);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bytesResponse(compressed)));
+
+    await expect(fetchSnapshotHistory('https://example.test/huge.json.gz')).rejects.toThrow(/expands to more than the 10 MiB limit \(\d[\d,]* bytes\) when decompressed/);
+  });
+
+  it('explains a browser without DecompressionStream support', async () => {
+    vi.stubGlobal('DecompressionStream', undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(bytesResponse(await gzip('{"snapshots":[]}'))));
+
+    await expect(fetchSnapshotHistory('https://example.test/history.json.gz')).rejects.toThrow(/does not support DecompressionStream/);
   });
 });
 
