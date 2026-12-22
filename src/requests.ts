@@ -34,7 +34,7 @@ export const REQUESTS: SiteRequest[] = [
 export const NOT_REQUESTS: Record<string, string[]> = { 'img-src': ['data:'] };
 
 // Hosts the page only links to. They are contacted when the reader opens the link, not before.
-export const LINKED_HOSTS = ['budgetgate.github.io', 'github.com', 'vercel.com', 'docs.github.com'];
+export const LINKED_HOSTS = ['budgetgate.github.io', 'github.com', 'vercel.com', 'docs.github.com', 'raw.githubusercontent.com', 'gist.githubusercontent.com', 'gitlab.com'];
 
 export const HOST_POLICY_URL = 'https://vercel.com/legal/privacy-policy';
 export const GITHUB_POLICY_URL = 'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement';

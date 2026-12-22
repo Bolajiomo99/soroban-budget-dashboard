@@ -1,6 +1,7 @@
 // What was loaded, for when a chart looks strange: the source, the snapshots' period, networks
 // and versions, and oddities in the history. Also as plain text, for a bug report.
 import type { Snapshot, SnapshotHistory } from './api';
+import { networkExportText, networkLabel } from './networkLabel';
 
 // Commits written by core before it filled commit_sha (SCHEMA.md): not a real commit.
 const UNRECORDED_COMMITS = new Set(['', 'dynamic']);
@@ -138,7 +139,8 @@ export function dataDetails(source: string, history: SnapshotHistory): DataDetai
     source: safeSource(source),
     snapshots: snapshots.length,
     period: earliest && latest ? { from: earliest.text, to: latest.text } : null,
-    networks: counts(snapshots.map(s => s.network || 'not recorded')),
+    // A placeholder "testnet" in a snapshot with no generated_at is not recorded (#113).
+    networks: counts(snapshots.map(s => networkExportText(networkLabel(s)))),
     schemaVersions: counts(snapshots.map(s => s.schema_version)),
     functions: new Set(snapshots.flatMap(s => s.functions.map(f => f.name))).size,
     latestFunctions: new Set(snapshots.at(-1)?.functions.map(f => f.name) ?? []).size,

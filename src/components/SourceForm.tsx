@@ -7,7 +7,8 @@ import { sourceHint } from '../sourceHint';
 interface SourceFormProps {
   // The source the page opened with, '' for the sample data.
   initialUrl: string;
-  onApply: (url: string) => void;
+  // Returns the address that is loaded; a page link is shown as the file address it became (#100).
+  onApply: (url: string) => string | void;
   // Sources that loaded before, newest first; offered as a list when the field has focus.
   recentSources: string[];
   onRemoveRecent: (url: string) => void;
@@ -106,7 +107,10 @@ function SourceForm({ initialUrl, onApply, recentSources, onRemoveRecent, onClea
           onKeyDown={handleKeyDown}
         />
         <button
-          onClick={() => onApply(url)}
+          onClick={() => {
+            const loaded = onApply(url);
+            if (typeof loaded === 'string' && loaded !== url) setUrl(loaded);
+          }}
           className="focus-inset glass-button px-4 py-3 flex items-center justify-center font-medium border-l border-accent/40"
           aria-label={t('source.refresh')}
         >

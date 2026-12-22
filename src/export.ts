@@ -30,10 +30,12 @@ function csvField(value: string): string {
 
 // CSV of the charted rows: the commit label, then one cell per column, in snapshot order.
 // A null or missing value is an empty field; a real 0 stays "0".
-export function buildChartCsv(points: SeriesRow[], columns: CsvColumn[]): string {
-  const lines = [['commit', ...columns.map(column => column.header)].map(csvField).join(',')];
-  for (const point of points) {
-    const cells = [String(point.commit ?? '')];
+// `networks`, when given, holds each point's network and adds a network column (#113).
+export function buildChartCsv(points: SeriesRow[], columns: CsvColumn[], networks?: string[]): string {
+  const withNetwork = networks !== undefined && networks.length === points.length;
+  const lines = [['commit', ...(withNetwork ? ['network'] : []), ...columns.map(column => column.header)].map(csvField).join(',')];
+  for (const [index, point] of points.entries()) {
+    const cells = [String(point.commit ?? ''), ...(withNetwork ? [networks[index]] : [])];
     for (const column of columns) {
       const value = point[column.key];
       cells.push(typeof value === 'number' ? String(value) : '');

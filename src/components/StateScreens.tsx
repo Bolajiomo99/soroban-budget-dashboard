@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AlertTriangle, Clock, RefreshCw, Settings, RotateCcw, FlaskConical } from 'lucide-react';
 import type { LoadProgress, RateLimitError } from '../api';
+import { copyText } from '../copyText';
+import { errorReport } from '../fetchFailure';
 import { Time } from './Time';
 import { useI18n } from '../i18n';
 import { shortSource } from '../errorDetails';
@@ -135,7 +138,30 @@ export function RateLimitedScreen({ error, source, onRetry, onSample }: { error:
   );
 }
 
-export function ErrorScreen({ error, source, onRetry, onSample }: { error: Error } & ScreenActions) {
+// What went wrong in words a bug report can carry, without any address's query or token (#107).
+function TechnicalDetails({ error }: { error: Error }) {
+  const report = useMemo(() => errorReport(error), [error]);
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <details className="mt-4 text-left text-xs text-accent/80">
+      <summary className="cursor-pointer uppercase tracking-widest text-alert">Technical details</summary>
+      <pre aria-label="Technical details" className="mt-2 p-3 border border-alert/30 whitespace-pre-wrap break-all font-mono">{report}</pre>
+      <button
+        type="button"
+        onClick={() => { void copyText(report).then(setCopied); }}
+        className="glass-button mt-2 px-3 py-2 text-xs uppercase"
+      >
+        Copy details
+      </button>
+      <span role="status" className="ml-3">
+        {copied === true && 'Copied.'}
+        {copied === false && 'Could not copy: select the text above and copy it.'}
+      </span>
+    </details>
+  );
+}
+
+export function ErrorScreen({ error, action, source, onRetry, onSample }: { error: Error; action?: ReactNode } & ScreenActions) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const notFound = /HTTP 404|\b404\b|was not found|not found/i.test(error.message);
@@ -152,6 +178,8 @@ export function ErrorScreen({ error, source, onRetry, onSample }: { error: Error
       {notFound && <p className="text-alert/80 text-xs mt-2">{t('app.privateRepoNote')}</p>}
       {source && <p className="text-[10px] text-alert/70 mt-3 break-all">{t('app.failedAddress')} <span>{shortSource(source)}</span></p>}
       {(onRetry || onSample) && <ScreenButtons onRetry={onRetry} onSample={onSample} />}
+      {action}
+      <TechnicalDetails error={error} />
     </div>
   );
 }

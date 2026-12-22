@@ -150,7 +150,8 @@ function useHistoryRequest(initial: { source: string } | null) {
   return { request, latest, state, refresh, load, cancel, clear, progress };
 }
 
-// Loads the history of a source: '' is the sample data, shown first unless another is given. load() with the same source
+// Loads the history of a source: '' is the sample data, shown first unless `initialSource` names
+// another (a live example opened by its address, #104). load() with the same source
 // reloads it: the loaded history stays in `state` and `refresh` says how the reload is going.
 // Loading another source drops the old history at once.
 export function useHistory(initialSource = ''): {

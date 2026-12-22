@@ -7,6 +7,8 @@ import type { Fall } from '../improvements';
 import LatestFalls from './LatestFalls';
 import { copiedNumber, formatChange, METRIC_UNITS } from '../numbers';
 import { useI18n } from '../i18n';
+import { networkLabel } from '../networkLabel';
+import { NetworkBadge, TestnetHint } from './NetworkBadge';
 
 // More offenders than this are summarized as a count instead of listed.
 const MAX_OFFENDERS = 3;
@@ -41,6 +43,7 @@ interface StatusCardsProps {
 
 function StatusCards({ latestSnapshot, regression, offenders, falls = [], onSelect, functionCount, regressionDetail, regressionLimitPct = REGRESSION_LIMIT_PCT }: StatusCardsProps) {
   const { t } = useI18n();
+  const network = networkLabel(latestSnapshot);
   // With a single snapshot there is nothing to compare, so no regression state either.
   const hasComparison = regression.comparable;
   const regressionStatus = !hasComparison ? t('status.notEnough') : regression.hasRegression ? t('status.regressionDetected') : t('status.clear');
@@ -66,6 +69,10 @@ function StatusCards({ latestSnapshot, regression, offenders, falls = [], onSele
         <p className="text-3xl font-bold text-ink tracking-tight mb-1">{latestSnapshot.commit_sha ? latestSnapshot.commit_sha.substring(0, 7) : t('common.notRecorded')}</p>
         <p className="text-[10px] text-accent/50 uppercase mt-1">{t('status.latestCommitNote')}</p>
         <p className="text-xs text-accent/60 mt-2 uppercase">{t('status.measuredAt')} <Time value={latestSnapshot.generated_at} /></p>
+        <p className="text-xs text-accent/60 mt-2 uppercase flex flex-wrap items-center gap-2">
+          <span>{t('tables.network')}</span> <NetworkBadge label={network} />
+        </p>
+        {network.kind === 'testnet' && <p className="text-[10px] text-accent/60 mt-1"><TestnetHint /></p>}
       </div>
 
       <div className={`glass-panel p-6 flex flex-col relative overflow-hidden group transition-all duration-300 ${tone('border-accent/30', 'border-accent/40 shadow-[0_0_15px_color-mix(in srgb, var(--accent) 10%, transparent)]', 'border-alert shadow-[0_0_30px_color-mix(in srgb, var(--alert) 30%, transparent)] bg-alert/5')}`}>

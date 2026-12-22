@@ -59,6 +59,13 @@ import { clearRecentSources, forgetRecentSource, loadRecentSources, rememberRece
 import { CHART_GUIDE_URL } from '../docsLinks';
 import { notMeasured } from '../historyFile';
 import { safeSource } from '../dataDetails';
+import { convertSourceLink } from '../sourceLinks';
+import { networkChanges, networkChangeText, networkExportText, networkLabel } from '../networkLabel';
+import { NetworkBadge } from '../components/NetworkBadge';
+import { ExampleChoices, ExamplePanel } from '../components/LiveExamples';
+import { exampleForSource, exampleFromSearch, searchWithExample } from '../examples';
+import type { LiveExample } from '../examples';
+import type { NetworkLabel } from '../networkLabel';
 import { historyOrderInfo } from '../snapshotOrder';
 import { useHistory } from '../useHistory';
 import ChangeControls from '../components/ChangeControls';
@@ -143,6 +150,10 @@ interface HistoryViewProps {
   // The network whose snapshots are shown; null is the newest snapshot's network.
   selectedNetwork: string | null;
   onSelectNetwork: (network: string) => void;
+  // The live example on the page, if any (#104).
+  example: LiveExample | null;
+  // Loads another source: an example from the sample note, or '' to go back to the sample.
+  onLoadSource: (source: string) => void;
   // The data source as entered ('' is the sample data), for the data notes, details and downloads.
   source: string;
   // The alert limits the reader chose (#117).
@@ -152,7 +163,7 @@ interface HistoryViewProps {
 }
 
 // The loaded history, which has at least one snapshot.
-function HistoryView({ history, fetchInfo, selection: requestedSelection, onSelectionChange, range, onRangeChange, relative, onRelativeChange, markers, onMarkersChange, timeAxis, onTimeAxisChange, axisModes, onAxisModesChange, sourceKey, selectedNetwork, onSelectNetwork, source, thresholds, onShowSetup }: HistoryViewProps) {
+function HistoryView({ history, fetchInfo, selection: requestedSelection, onSelectionChange, range, onRangeChange, relative, onRelativeChange, markers, onMarkersChange, timeAxis, onTimeAxisChange, axisModes, onAxisModesChange, sourceKey, selectedNetwork, onSelectNetwork, source, thresholds, example, onLoadSource, onShowSetup }: HistoryViewProps) {
   const { t, language } = useI18n();
   // Only known networks are offered, by core's rule (#114): a snapshot whose network is unknown
   // does not split the history, and with two or more networks it is hidden, since it cannot be placed.
@@ -180,6 +191,15 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
     () => snapshots.slice(visibleRange.startIndex, visibleRange.endIndex + 1),
     [snapshots, visibleRange]
   );
+  // The networks of the charted snapshots, each once, for the charts' text (#113).
+  const shownNetworks = useMemo(() => {
+    const seen = new Map<string, NetworkLabel>();
+    for (const snapshot of visibleSnapshots) {
+      const label = networkLabel(snapshot);
+      if (!seen.has(label.full)) seen.set(label.full, label);
+    }
+    return [...seen.values()];
+  }, [visibleSnapshots]);
   // The range panel's overview: total CPU over the whole history.
   const panorama = useMemo(() => toChartPoints(snapshots, 'all'), [snapshots]);
   const selectedFunction = selection.length === 0 ? 'all' : selection.length === 1 ? selection[0] : null;
@@ -291,10 +311,17 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
     [snapshots, selection, changeBase]
   );
   // Written above a copied table: where the numbers come from.
+  // Each shown snapshot's network as the page writes it (#113): a placeholder "testnet" in an old
+  // snapshot is "not recorded", and a long passphrase is shortened with its full text kept.
+  const snapshotNetworks = useMemo(() => snapshots.map(networkLabel), [snapshots]);
+  const latestNetwork = snapshotNetworks[snapshotNetworks.length - 1];
+  // Where the network changes in the whole history, named in a note.
+  const historyNetworkChanges = useMemo(() => networkChanges(history.snapshots), [history.snapshots]);
   const exportContext = useMemo<ExportContext>(() => {
     const latest = snapshots[snapshots.length - 1];
-    return { source: sourceKey, commit: latest.commit_sha.substring(0, 7), generatedAt: latest.generated_at, network: latest.network };
-  }, [snapshots, sourceKey]);
+    const network = latestNetwork.kind === 'not-recorded' ? '' : networkExportText(latestNetwork);
+    return { source: sourceKey, commit: latest.commit_sha.substring(0, 7), generatedAt: latest.generated_at, network };
+  }, [snapshots, sourceKey, latestNetwork]);
   const trends = useMemo(() => findTrends(snapshots, thresholds), [snapshots, thresholds]);
   const capRuleUsable = useMemo(() => capRuleApplies(snapshots), [snapshots]);
   const regression = useMemo(() => detectRegressions(snapshots, thresholds.regressionLimitPct), [snapshots, thresholds.regressionLimitPct]);
@@ -359,7 +386,8 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
   }, [selectedFunction, chartData, visibleSnapshots, selection]);
   const downloadCsv = () => {
     const csvSelection = selectedFunction === 'all' ? [] : selectedFunction === null ? selection : [selectedFunction];
-    const csv = buildChartCsv(csvPoints, csvColumns);
+    const csvSnapshots = selectedFunction !== null ? chartSnapshots : visibleSnapshots;
+    const csv = buildChartCsv(csvPoints, csvColumns, csvSnapshots.map(snapshot => networkExportText(networkLabel(snapshot))));
     triggerDownload(chartCsvFilename(source, csvSelection), new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   };
   // The largest rise, written as the tables write a change.
@@ -521,6 +549,7 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
             <p className="text-xs text-accent/80 leading-relaxed">
               {invented === 'sample' ? t('dashboard.sampleNote') : t('dashboard.generatedNote')}
             </p>
+            {invented === 'sample' && <ExampleChoices onLoad={onLoadSource} />}
             {invented === 'sample' && (
               <button type="button" onClick={onShowSetup} className="glass-button mt-2 px-3 py-1 text-xs uppercase">
                 {t('setup.open')}
@@ -529,6 +558,8 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
           </div>
         </div>
       )}
+
+      {example && <ExamplePanel example={example} latestSnapshot={history.snapshots[history.snapshots.length - 1]} onBack={() => onLoadSource('')} />}
 
       {snapshots.length === 1 && <SingleSnapshotGuide snapshot={snapshots[0]} />}
 
@@ -548,6 +579,15 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
             )}
           </span>
         </p>
+      )}
+
+      {historyNetworkChanges.length > 0 && (
+        <div role="note" aria-label="Network changes" className="glass-panel p-4 mb-8 border border-alert/40">
+          <h2 className="text-sm font-bold text-alert uppercase tracking-widest mb-1">The network changes in this history</h2>
+          <p className="text-xs text-accent/80 leading-relaxed">
+            {networkChangeText(historyNetworkChanges)}. Costs measured on different networks are not comparable; the function history marks each change.
+          </p>
+        </div>
       )}
 
       {order && (order.reordered || order.repeated.length > 0) && (
@@ -588,7 +628,7 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
         regressionLimitPct={thresholds.regressionLimitPct}
       />
 
-      <TrendAlerts key={sourceKey} trends={trends} capRuleApplies={capRuleUsable} snapshotCount={snapshots.length} onSelect={onSelect} sourceKey={sourceKey} thresholds={thresholds} falls={slowFalls} />
+      <TrendAlerts key={sourceKey} trends={trends} capRuleApplies={capRuleUsable} snapshotCount={snapshots.length} onSelect={onSelect} sourceKey={sourceKey} thresholds={thresholds} network={latestNetwork} falls={slowFalls} />
 
       <LimitRanking summaries={summaries} onSelect={onSelect} />
 
@@ -617,6 +657,10 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
                 : selectedFunction === null
                   ? <>{t('dashboard.comparing')} <span className="normal-case">{selection.join(', ')}</span></>
                   : <>{t('dashboard.function')} <span className="normal-case">{selectedFunction}</span></>}
+            </p>
+            <p className="text-accent/60 text-xs mt-2 uppercase flex flex-wrap items-center gap-2">
+              <span>{t('tables.network')}</span>
+              {shownNetworks.map(label => <NetworkBadge key={label.full} label={label} />)}
             </p>
             {droppedSelection.length > 0 && (
               <p role="status" className="text-alert text-xs mt-2 uppercase">
@@ -1017,6 +1061,7 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
                 showMemory={showMemory}
                 mode={changeMode}
                 commitNotes={notes}
+                networks={snapshotNetworks}
               />
             ))
           )}
@@ -1041,8 +1086,17 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
 
 function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void }) {
   const { t, language } = useI18n();
-  const [initialSource] = useState(() => sourceFromSearch(window.location.search));
+  // ?example=<id> or ?source=<owner/repo> opens a source directly; anything else starts with the sample data (#104).
+  const [initialSource] = useState(() => exampleFromSearch(window.location.search)?.source ?? sourceFromSearch(window.location.search));
   const { source, state, refresh, load, cancel, progress } = useHistory(initialSource);
+  const currentExample = exampleForSource(source);
+  // The address names the example while it is shown, so it can be shared; other parameters stay.
+  useEffect(() => {
+    const search = searchWithExample(window.location.search, currentExample);
+    if (search !== window.location.search) {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}${window.location.hash}`);
+    }
+  }, [currentExample]);
   // The address that is really loaded, e.g. github://owner/repo/budgetgate-history/history.json
   // when the reader typed owner/repo (#99). An invalid source stays as typed until the error shows.
   const resolvedSource = useMemo(() => {
@@ -1121,8 +1175,15 @@ function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void 
   // Another source shows the whole history and its newest network; reloading the same source keeps
   // the range until new data arrives (the range belongs to the history it was chosen on).
   const [indexSource, setIndexSource] = useState<string | null>(null);
-  const applySource = useCallback((next: string, keepIndex = false) => {
+  // What happened to a page link the reader entered (#100): it is loaded, kept and shown as the
+  // file's own address, and any token in it is gone before it reaches the page's state.
+  const [linkNote, setLinkNote] = useState<{ url: string; note: string; tokenRemoved: boolean } | null>(null);
+  // Returns the address that is loaded, so the form can show it in place of a page link.
+  const applySource = useCallback((typed: string, keepIndex = false): string => {
     setLocal(null);
+    const link = convertSourceLink(typed);
+    const next = link.kind === 'converted' ? link.url : typed;
+    setLinkNote(link.kind === 'converted' ? { url: link.url, note: link.note, tokenRemoved: link.tokenRemoved } : null);
     if (next !== source) {
       setRange(null);
       setSelectedNetwork(null);
@@ -1131,6 +1192,7 @@ function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void 
     }
     if (!keepIndex) setIndexSource(null);
     load(next);
+    return next;
   }, [source, load]);
 
   // The index a contract was opened from, so the reader can go back to its overview. Loading any
@@ -1226,6 +1288,8 @@ function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void 
       selectedNetwork={selectedNetwork}
       onSelectNetwork={setSelectedNetwork}
       thresholds={thresholds}
+      example={local ? null : currentExample}
+      onLoadSource={applySource}
       onShowSetup={openSetup}
     />
   );
@@ -1236,7 +1300,19 @@ function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void 
     switch (current.status) {
       case 'loading': return <LoadingScreen progress={progress} onCancel={cancel} />;
       case 'rate-limited': return <RateLimitedScreen error={current.error} source={resolvedSource} onRetry={retry} onSample={sample} />;
-      case 'failed': return <ErrorScreen error={current.error} source={resolvedSource} onRetry={retry} onSample={sample} />;
+      case 'failed': return (
+        <ErrorScreen
+          error={current.error}
+          source={resolvedSource}
+          onRetry={retry}
+          onSample={sample}
+          action={currentExample && (
+            <button type="button" onClick={() => applySource('')} className="glass-button mt-4 px-4 py-2 text-xs uppercase">
+              Back to sample data
+            </button>
+          )}
+        />
+      );
       case 'empty': return <EmptyScreen onSetup={openSetup} onSample={sample} />;
       case 'index': return (
         <HistoryIndexView index={current.index} contracts={current.contracts} onOpen={openIndexedContract} />
@@ -1275,6 +1351,15 @@ function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void 
           <TimeControls settings={timeSettings} onChange={changeTimeSettings} />
           <ThresholdSettings thresholds={thresholds} onChange={changeThresholds} />
           {refresh?.status === 'failed' && <RefreshFailed refresh={refresh} />}
+          {linkNote && linkNote.url === source && (
+            <div role="status" aria-label="Address converted" className={`glass-panel p-4 text-xs leading-relaxed ${linkNote.tokenRemoved ? 'border border-alert bg-alert/5' : ''}`}>
+              <p className={`font-bold uppercase tracking-widest mb-1 ${linkNote.tokenRemoved ? 'text-alert' : 'text-accent'}`}>
+                {linkNote.tokenRemoved ? 'Access token removed from the address' : 'Page address changed to the file address'}
+              </p>
+              <p className="text-accent/80">{linkNote.note}</p>
+              <p className="text-accent/80 mt-1 break-all">Address used: <span className="text-ink">{linkNote.url}</span></p>
+            </div>
+          )}
           {showSetup && <SetupGuide onClose={closeSetup} />}
           {localError && (
             <p role="alert" className="text-xs text-alert border border-alert/40 bg-alert/5 p-3 break-words">

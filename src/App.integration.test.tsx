@@ -148,7 +148,7 @@ describe('dashboard wired to the real api module (#73)', () => {
     applySource(HTTPS_URL);
 
     expect(await screen.findByText('The data could not be loaded')).toBeInTheDocument();
-    expect(screen.getByText(/schema_version "3\.0", which this dashboard does not support/)).toBeInTheDocument();
+    expect(screen.getAllByText(/schema_version "3\.0", which this dashboard does not support/).length).toBeGreaterThan(0);
   });
 
   it('loads an https history through the real fetch path', async () => {

@@ -8,7 +8,8 @@ import type { Language } from '../i18n/core';
 
 interface HeaderProps {
   initialSource: string;
-  onApplySource: (url: string) => void;
+  // Returns the address that is loaded when it differs from the one typed (a converted page link).
+  onApplySource: (url: string) => string | void;
   recentSources: string[];
   onRemoveRecent: (url: string) => void;
   onClearRecent: () => void;
