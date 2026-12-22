@@ -1,8 +1,8 @@
-import { useState, useMemo, useCallback, useContext, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useContext, useRef } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
 import { ArrowLeft, ChevronDown, Zap, Clock, FlaskConical, ScanSearch } from 'lucide-react';
 import type { GithubTag, SnapshotHistory } from '../api';
-import { fetchGithubTags, githubRepoFromUrl, parseHistoryText, resolveDataSource, MAX_HISTORY_BYTES, MAX_HISTORY_LABEL } from '../api';
+import { fetchGithubTags, githubRepoFromUrl, parseHistoryText, resolveDataSource, sourceFromSearch, MAX_HISTORY_BYTES, MAX_HISTORY_LABEL } from '../api';
 import { comparisonRows, functionHistory, functionKey, functionSummaries, detectRegressions, regressionOffenders, seriesChanges, hasUsableMemory, largestRegression, METRIC_LABELS, MAX_COMPARED, MEMORY_KEY, memoryRows, METRIC_KEYS, metricValue, snapshotDetail, toChartPoints, toRelativePoints, withRegressionMarks } from '../metrics';
 import type { ChartPoint, MetricKey, SeriesRow } from '../metrics';
 import { buildChartCsv, chartCsvFilename, CSV_METRIC_COLUMNS, CSV_METRIC_UNITS, triggerDownload } from '../export';
@@ -70,6 +70,9 @@ import { shortCommit } from '../notes';
 import CommitNotes from '../components/CommitNotes';
 import { usePageTitle } from '../usePageTitle';
 import { sourceName } from '../pageTitle';
+import { sourceKind } from '../problemReport';
+import type { SourceKind } from '../problemReport';
+import WhatsNew from '../components/WhatsNew';
 import type { PageState } from '../pageTitle';
 import type { FetchInfo, HistoryState } from '../useHistory';
 import type { MetricSeries } from '../components/MetricChart';
@@ -1036,9 +1039,10 @@ function HistoryView({ history, fetchInfo, selection: requestedSelection, onSele
   );
 }
 
-function Dashboard() {
+function Dashboard({ onSourceKind }: { onSourceKind: (kind: SourceKind) => void }) {
   const { t, language } = useI18n();
-  const { source, state, refresh, load, cancel, progress } = useHistory();
+  const [initialSource] = useState(() => sourceFromSearch(window.location.search));
+  const { source, state, refresh, load, cancel, progress } = useHistory(initialSource);
   // The address that is really loaded, e.g. github://owner/repo/budgetgate-history/history.json
   // when the reader typed owner/repo (#99). An invalid source stays as typed until the error shows.
   const resolvedSource = useMemo(() => {
@@ -1048,6 +1052,8 @@ function Dashboard() {
       return source;
     }
   }, [source]);
+  const kind = sourceKind(source);
+  useEffect(() => onSourceKind(kind), [kind, onSourceKind]);
   // Kept here, so the selection survives loading another source.
   const [selection, setSelection] = useState<string[]>([]);
   // The section the charts show and the history it was chosen on. Any other history, from another
@@ -1120,6 +1126,8 @@ function Dashboard() {
     if (next !== source) {
       setRange(null);
       setSelectedNetwork(null);
+      // The address names the source the page opened with, so it would be wrong for another one.
+      if (sourceFromSearch(window.location.search)) window.history.replaceState(window.history.state, '', window.location.pathname);
     }
     if (!keepIndex) setIndexSource(null);
     load(next);
@@ -1258,11 +1266,12 @@ function Dashboard() {
       onDrop={onDrop}
     >
       <a href="#main-content" className="skip-link bg-surface text-accent border-2 border-accent px-4 py-3 font-bold uppercase tracking-widest" data-print="hide" onClick={skipToContent}>{t('nav.skip')}</a>
-      <Header onApplySource={applySource} recentSources={recentSources} onRemoveRecent={removeRecent} onClearRecent={clearRecent} onShowShortcuts={() => setHelpOpen(true)} refreshing={refresh?.status === 'refreshing'} onLocalFile={openLocalFile} />
+      <Header initialSource={initialSource} onApplySource={applySource} recentSources={recentSources} onRemoveRecent={removeRecent} onClearRecent={clearRecent} onShowShortcuts={() => setHelpOpen(true)} refreshing={refresh?.status === 'refreshing'} onLocalFile={openLocalFile} />
       {helpOpen && <ShortcutsHelp enabled={shortcutsEnabled} onEnabledChange={changeShortcutsEnabled} onClose={() => setHelpOpen(false)} />}
 
       <TimeSettingsContext.Provider value={{ ...timeSettings, locale: language }}>
         <main id="main-content" tabIndex={-1} className="max-w-7xl mx-auto space-y-8 relative z-10 font-mono outline-none">
+          <WhatsNew />
           <TimeControls settings={timeSettings} onChange={changeTimeSettings} />
           <ThresholdSettings thresholds={thresholds} onChange={changeThresholds} />
           {refresh?.status === 'failed' && <RefreshFailed refresh={refresh} />}

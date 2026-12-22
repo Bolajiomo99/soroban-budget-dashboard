@@ -44,6 +44,7 @@ export const privacyEn = {
   'privacy.stored.changes': 'how changes are written',
   'privacy.stored.guide': 'whether the guide is open',
   'privacy.stored.shortcuts': 'keyboard shortcuts on or off',
+  'privacy.stored.newsRead': 'whether the news notice was read',
   'privacy.stored.setup': 'whether the setup guide was closed',
   'privacy.stored.other': 'settings of an older version',
 };
@@ -91,6 +92,7 @@ export const privacyEs: Record<keyof typeof privacyEn, string> = {
   'privacy.stored.changes': 'cómo se escriben los cambios',
   'privacy.stored.guide': 'si la guía está abierta',
   'privacy.stored.shortcuts': 'atajos de teclado activados o no',
+  'privacy.stored.newsRead': 'si se leyeron las novedades',
   'privacy.stored.setup': 'si se cerró la guía de configuración',
   'privacy.stored.other': 'ajustes de una versión anterior',
 };

@@ -36,8 +36,9 @@ describe('the list of requests', () => {
   it('knows the only file that requests data, and that it names no other host', () => {
     const requesting = Object.entries(code)
       .filter(([, text]) => /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts/.test(withoutComments(text)))
-      .map(([file]) => file);
-    expect(requesting).toEqual(['./api.ts']);
+      .map(([file]) => file)
+      .sort();
+    expect(requesting).toEqual(['./api.ts', './useNewVersion.ts']);
     const hosts = new Set([...withoutComments(code['./api.ts']).matchAll(/https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi)].map(m => m[1]));
     // github.com is only an example in a message.
     hosts.delete('github.com');

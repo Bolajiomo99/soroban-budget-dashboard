@@ -236,6 +236,17 @@ export function parseDataSource(input: string): DataSourceResolution {
   throw new Error(INVALID_SOURCE_MESSAGE);
 }
 
+// The repository named in the page's own address, as in /?source=owner/repo, which 404.html links to.
+// Only the owner/repo form is read: a full address could carry a token, which does not belong in a link.
+export function sourceFromSearch(search: string): string {
+  const source = new URLSearchParams(search).get('source')?.trim() ?? '';
+  try {
+    return !source.includes('://') && parseDataSource(source).shorthand ? source : '';
+  } catch {
+    return '';
+  }
+}
+
 // The URL that fetchSnapshotHistory reads.
 export function resolveDataSource(input: string): string {
   return parseDataSource(input).url;

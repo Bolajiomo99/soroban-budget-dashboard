@@ -8,6 +8,8 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
+# .git is not copied, so the footer's version comes from --build-arg BUDGETGATE_COMMIT=$(git rev-parse HEAD).
+ARG BUDGETGATE_COMMIT=
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e

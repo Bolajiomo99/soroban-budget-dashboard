@@ -83,10 +83,10 @@ function checkAllowed(kind, directive, rawUrl) {
   }
 }
 
-async function checkResponse(path, { type, contains } = {}) {
-  const response = await fetch(new URL(path, base));
+async function checkResponse(path, { type, contains, status = 200 } = {}) {
+  const response = await fetch(new URL(path, base), { redirect: 'manual' });
   const body = await response.text();
-  if (!response.ok) fail(`${path}: HTTP ${response.status}`);
+  if (response.status !== status) fail(`${path}: HTTP ${response.status}, expected ${status}`);
   if (type && !type.test(response.headers.get('content-type') ?? '')) {
     fail(`${path}: content-type ${response.headers.get('content-type')}, expected ${type}`);
   }
@@ -206,6 +206,30 @@ try {
   else await checkResponse(embedScript, { type: /^(text|application)\/javascript/ });
   for (const path of ['/', '/embed', '/embedded']) {
     if (!/frame-ancestors 'none'/.test(headersFor(path).get('Content-Security-Policy') ?? '')) fail(`${path} may be framed`);
+  }
+
+  // An unknown address gets the site's own page, still with status 404 (#200).
+  let notFoundHtml = '';
+  for (const path of ['/no-such-page', '/owner/repo', '/assets/no-such-file.js']) {
+    notFoundHtml = await checkResponse(path, { type: /^text\/html/, contains: '<h1', status: 404 });
+    if (!notFoundHtml.includes('Page not found')) fail(`${path}: not the page for wrong addresses`);
+  }
+  checkHtml(notFoundHtml);
+  for (const path of ['/docs', '/docs/', '/docs/core/usage']) {
+    const response = await fetch(new URL(path, base), { redirect: 'manual' });
+    if (response.status !== 307 || response.headers.get('location') !== 'https://budgetgate.github.io/docs/dashboard/') {
+      fail(`${path}: HTTP ${response.status} to ${response.headers.get('location')}, expected a redirect to the documentation`);
+    }
+    checked.push(path);
+  }
+
+  // None of the site's own links may lead to that page. tests/browser/run.mjs checks the links the
+  // app draws.
+  for (const [page, body] of [['/', html], ['/embed.html', embedHtml], ['/404.html', notFoundHtml]]) {
+    for (const match of body.matchAll(/<(?:a|link)\b[^>]*?\shref="(\/[^"]*)"/g)) {
+      const { status } = await fetch(new URL(match[1], base));
+      if (status !== 200) fail(`${page} links to ${match[1]}: HTTP ${status}`);
+    }
   }
 
   const schemaBody = await checkResponse('/history.schema.json', { type: /^application\/json/ });

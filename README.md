@@ -44,7 +44,7 @@ budget-core --fixture budget/fixture.json \
 budget-core history append --history public/history.json new.json --limit 200
 ```
 
-`budget-core history append` creates `history.json` on the first run, refuses to overwrite an invalid file, and writes it atomically. [Core's offline commands](https://budgetgate.github.io/docs/core/documentation#offline-commands-validate-merge-history-show-migrate-inspect) also include `history report` for checking the file. Keep `SOROBAN_RPC_URL` in CI secrets when it has a key, not in the script or the history file.
+`budget-core history append` creates `history.json` on the first run, refuses to overwrite an invalid file, and writes it atomically. [Core's offline commands](https://github.com/BudgetGate/soroban-budget-core#offline-commands-validate-merge-history-show-migrate-inspect) also include `history report` for checking the file. Keep `SOROBAN_RPC_URL` in CI secrets when it has a key, not in the script or the history file.
 
 ### GitLab CI and GitLab Pages
 
@@ -122,7 +122,7 @@ The same rules apply to a `github://owner/repo/ref/dir/index.json` source: paths
 
 Each feature in a paragraph; the exact rules are in the [dashboard docs](https://budgetgate.github.io/docs/dashboard/) and the [documentation page](https://budgetgate.github.io/docs/dashboard/documentation).
 
-**Data sources.** A `https://` URL that returns JSON, or `github://owner/repo/branch/path/to/history.json` for a file in a public repository, read through the GitHub API without a token. The file can be a history (an object with a `snapshots` array), a single snapshot, or a JSON array of snapshots, which is ordered by `generated_at`. Snapshots follow core's [`SCHEMA.md`](https://github.com/BudgetGate/soroban-budget-core/blob/main/SCHEMA.md) with `schema_version` `1.0` or `2.0`. A source ending in `index.json` lists several histories instead, as described in [Several histories in one project](#several-histories-in-one-project). To look at a snapshot written locally by core, serve it over `http://localhost` or [run the container](#self-hosting-with-a-container).
+**Data sources.** A `https://` URL that returns JSON, or `github://owner/repo/branch/path/to/history.json` for a file in a public repository, read through the GitHub API without a token. `owner/repo` stands for its `history.json` on the `budgetgate-history` branch, and [`/?source=owner/repo`](https://budgetgate-dashboard.vercel.app/?source=BudgetGate/budgetgate-action-test) opens the page with it. Only this short form is read from the page's address, so that no link carries a token. The file can be a history (an object with a `snapshots` array), a single snapshot, or a JSON array of snapshots, which is ordered by `generated_at`. Snapshots follow core's [`SCHEMA.md`](https://github.com/BudgetGate/soroban-budget-core/blob/main/SCHEMA.md) with `schema_version` `1.0` or `2.0`. A source ending in `index.json` lists several histories instead, as described in [Several histories in one project](#several-histories-in-one-project). To look at a snapshot written locally by core, serve it over `http://localhost` or [run the container](#self-hosting-with-a-container).
 
 **Recent sources.** The last 5 sources that loaded are kept in this browser's `localStorage` and offered when the URL box has focus. Addresses with a user name, password or token-like query are never stored. Sources can be removed one by one or all at once.
 
@@ -151,6 +151,8 @@ Each feature in a paragraph; the exact rules are in the [dashboard docs](https:/
 **Unknown is never 0.** A missing or `null` value is drawn as a gap and written as "not reported" or "not in this snapshot"; a sum over all functions is never taken over a partial set. Memory is not charted, because core records it as `null`.
 
 **Errors.** An unknown `schema_version` or a malformed file is an error naming the snapshot. A GitHub rate limit is shown as **Too many requests** with the time to try again, when GitHub gives one. A single snapshot gets a guide that explains its numbers and how to start a history.
+
+**Version and problems.** The footer names the commit the page was built from. **Report a problem** there opens the bug form with the version, the browser and the kind of data source filled in, and shows them first; the address of the source is never included. When a newer version is deployed while the page is open, the page offers to load it. What changed is in the [changelog](CHANGELOG.md), and the newest entries are at the top of the page until you mark them as read.
 
 ## Embed one chart
 
@@ -200,7 +202,7 @@ npm run lint      # oxlint
 npm test          # Vitest
 npm run test:coverage  # Vitest with a coverage summary (CI runs this)
 npm run build     # type-check, then build into dist/
-npm run preview   # serve dist/ with the headers from vercel.json
+npm run preview   # serve dist/ with the headers, redirects and 404 page of the live site
 npm run test:headers  # check the built site and its headers (after npm run build)
 npm run test:page  # check the built page's preview tags, pictures and icons (after npm run build)
 npm run link-preview  # make the shared-link picture and the icons again
@@ -223,18 +225,20 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules for changes and pull reques
 
 ## Deployment
 
-Vercel builds every pull request as a preview and deploys `main` to the live URL. `npm run build` writes a static site to `dist/`. `vercel.json` sets the response headers: a Content Security Policy (scripts, styles and fonts from the site only; data from any `https:` URL, since you choose the data source), no framing except `/embed.html`, `nosniff` and no referrer.
+Vercel builds every pull request as a preview and deploys `main` to the live URL. `npm run build` writes a static site to `dist/`. `vercel.json` sets the response headers: a Content Security Policy (scripts, styles and fonts from the site only; data from any `https:` URL, since you choose the data source), no framing except `/embed.html`, `nosniff` and no referrer. It also sends `/docs` to the documentation site. Any other unknown address gets `404.html` with status 404. The footer's version comes from Vercel's commit variable or from Git; a build from an archive says that the version is unknown.
 
 ## Self-hosting with a container
 
 The `Dockerfile` builds the site and serves it with nginx as an unprivileged user (uid 101) on port 8080, with the same response headers as `vercel.json`. No image is published; build it yourself:
 
 ```bash
-docker build -t budgetgate-dashboard .
+docker build -t budgetgate-dashboard --build-arg BUDGETGATE_COMMIT="$(git rev-parse HEAD)" .
 docker run --rm -p 8080:8080 \
   -v "$PWD/histories:/usr/share/nginx/html/histories:ro" \
   budgetgate-dashboard
 ```
+
+The build argument is the version in the footer; without it, the page says that its version is unknown.
 
 Open http://localhost:8080 and enter `/histories/history.json` (any file in the mounted folder) as the data source; `/histories/` lists the files. The mount is optional: `https://` and `github://` sources work as on the live site. History files are revalidated on every load, so a changed file shows on refresh. CI builds the image and checks the page, a mounted history and the headers (`docker/smoke-test.mjs`).
 

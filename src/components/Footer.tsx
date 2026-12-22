@@ -25,11 +25,12 @@ interface FooterProps {
   // What the reader's last deletion removed; null before one. Kept by App, since the page starts again.
   cleared: StoredItem[] | null;
   onCleared: (items: StoredItem[]) => void;
+  embedded?: boolean;
 }
 
 // The privacy panel (#168): every request the site makes and everything it keeps. #privacy in the
 // page's address opens it, so the README and the docs can link to it.
-function Footer({ cleared, onCleared }: FooterProps) {
+function Footer({ cleared, onCleared, embedded = false }: FooterProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(() => cleared !== null || window.location.hash === PRIVACY_HASH);
   const [items, setItems] = useState<StoredItem[]>(storedItems);
@@ -67,8 +68,9 @@ function Footer({ cleared, onCleared }: FooterProps) {
     if (left.length === 0) onCleared(removed);
   };
 
+  const Tag = embedded ? 'div' : 'footer';
   return (
-    <footer ref={panel} id="privacy" data-print="hide" className="relative z-10 max-w-7xl mx-auto px-4 md:px-8 pb-8 text-xs text-soft font-mono">
+    <Tag ref={panel as never} id="privacy" data-print="hide" className={embedded ? 'text-xs text-soft font-mono' : 'relative z-10 max-w-7xl mx-auto px-4 md:px-8 pb-8 text-xs text-soft font-mono'}>
       <p className="flex flex-wrap gap-4 mb-3">
         <a href={PRIVACY_HASH} onClick={() => toggle(true)} className={LINK}>{t('privacy.link')}</a>
         <External href={REPO_URL}>{t('privacy.source')}</External>
@@ -110,7 +112,7 @@ function Footer({ cleared, onCleared }: FooterProps) {
           <p>{t('privacy.updated', { date: PRIVACY_DATE })} <External href={PRIVACY_HISTORY_URL}>{t('privacy.history')}</External></p>
         </div>
       </details>
-    </footer>
+    </Tag>
   );
 }
 

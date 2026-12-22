@@ -1,0 +1,80 @@
+name: Docs and workflows
+
+# Checks the workflow files, the Markdown files, the changelog and every link within the repository.
+# Needs no network but for downloading actionlint: links to other sites are checked weekly by the
+# Links workflow, so that another site's problem never blocks a change.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      # Of actionlint_<version>_linux_amd64.tar.gz, from the release page. Change both together.
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24.x'
+
+    - name: Pinned actions and permissions
+      run: npm run check:workflows
+
+    - name: Install actionlint
+      run: |
+        archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        cd "$RUNNER_TEMP"
+        curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+        echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum --check
+        tar -xzf "$archive" actionlint
+
+    # Naming ShellCheck, which the runner has, makes a missing one fail instead of skipping the shell code.
+    - name: Workflow files and their shell code
+      run: |
+        shellcheck --version
+        "$RUNNER_TEMP/actionlint" -color -shellcheck "$(command -v shellcheck)"
+
+    - name: Shell scripts
+      run: git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        # The merge commit and the base it is compared with.
+        fetch-depth: 2
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24.x'
+
+    - name: Spelling and style
+      run: npm run check:docs
+
+    - name: Links within the repository
+      if: always()
+      run: npm run check:links
+
+    - name: Changelog format
+      if: always()
+      run: npm run check:changelog
+
+    # A reminder only: it never fails, since many small fixes need no entry.
+    - name: Changelog reminder
+      if: always() && github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+      run: npm run check:changelog -- --reminder HEAD^1

@@ -206,6 +206,89 @@ const SCENARIOS = [
   },
 ];
 
+// A page's own console error for its 404 answer, which is what these scenarios ask for.
+const NOT_FOUND_MESSAGE = /status of 404/;
+SCENARIOS.push(
+  {
+    name: 'wrong address',
+    expected: NOT_FOUND_MESSAGE,
+    async run(page) {
+      await page.goto(base);
+      const response = await page.goto(`${base}no-such-page`);
+      assert.equal(response.status(), 404);
+      await page.getByRole('heading', { name: 'Page not found' }).waitFor();
+      assert.equal(await page.getByText('looks like the GitHub repository').isVisible(), false);
+      await page.getByRole('button', { name: 'Go back' }).click();
+      await page.getByRole('note', { name: 'Sample data' }).waitFor({ timeout: 10000 });
+      assert.equal(page.url(), base);
+    },
+  },
+  {
+    name: 'wrong address without JavaScript',
+    expected: NOT_FOUND_MESSAGE,
+    javaScriptEnabled: false,
+    async run(page) {
+      const response = await page.goto(`${base}owner/repo`);
+      assert.equal(response.status(), 404);
+      assert.equal(await page.getByText("use your browser's Back button").isVisible(), true);
+      assert.equal(await page.getByRole('button').count(), 0);
+      assert.equal(await page.getByText('looks like the GitHub repository').isVisible(), false);
+      await page.getByRole('link', { name: 'Go to the dashboard' }).click();
+      assert.equal(page.url(), base);
+    },
+  },
+  {
+    name: 'repository address',
+    expected: NOT_FOUND_MESSAGE,
+    async run(page) {
+      await page.goto(`${base}BudgetGate/some.repo`);
+      assert.equal(await page.locator('#repository-name').innerText(), 'BudgetGate/some.repo');
+      await page.route('https://api.github.com/**', route => route.fulfill({
+        // GitHub's type for a file; application/json would be the listing of a folder.
+        status: 200, contentType: 'application/vnd.github.v3.raw; charset=utf-8', headers: { 'access-control-allow-origin': '*' }, body: HISTORY,
+      }));
+      await page.getByRole('link', { name: 'Open it as a data source' }).click();
+      await page.getByRole('button', { name: 'Show history of bump', exact: true }).first().waitFor({ timeout: 10000 });
+      assert.equal(await page.getByPlaceholder('Data source URL').inputValue(), 'BudgetGate/some.repo');
+      assert.equal(await page.getByRole('note', { name: 'Sample data' }).count(), 0);
+    },
+  },
+  {
+    name: 'footer and own links',
+    async run(page) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(base);
+      await page.getByRole('note', { name: 'Sample data' }).waitFor({ timeout: 10000 });
+      const footer = page.getByRole('contentinfo');
+      await footer.getByRole('button', { name: 'Report a problem' }).focus();
+      await page.keyboard.press('Enter');
+      assert.match(await footer.innerText(), /Built-in sample data/);
+      // Below the page, never over it, and no wider than the screen.
+      const [content, box] = [await page.getByRole('main').boundingBox(), await footer.boundingBox()];
+      assert.ok(box.y >= content.y + content.height, 'the footer covers the page');
+      assert.ok(await footer.evaluate(element => element.scrollWidth <= element.clientWidth), 'the footer is too wide');
+      const own = await page.locator('a[href]').evaluateAll(links => links.map(link => link.href));
+      for (const href of new Set(own.filter(link => link.startsWith(base)))) {
+        assert.equal((await page.request.get(href)).status(), 200, `${href} is not a page of the site`);
+      }
+    },
+  },
+  {
+    name: 'newer version',
+    async run(page) {
+      await page.clock.install();
+      await page.route('**/version.json', route => route.fulfill({ json: { commit: 'f'.repeat(40) } }));
+      await page.goto(base);
+      await page.getByRole('note', { name: 'Sample data' }).waitFor({ timeout: 10000 });
+      assert.equal(await page.getByText('A newer version of this page').count(), 0);
+      await page.clock.fastForward('16:00');
+      await page.getByText('A newer version of this page').waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Load it' }).click();
+      await page.getByText('A newer version of this page').waitFor({ state: 'detached', timeout: 10000 });
+    },
+  },
+);
+
 async function runScenario(browser, scenario) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },

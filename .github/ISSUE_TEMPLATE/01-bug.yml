@@ -82,11 +82,19 @@ body:
         and the message are often enough to start from.
       placeholder: "https://raw.githubusercontent.com/<owner>/<repo>/budgetgate-history/history.json"
 
+  - type: input
+    id: version
+    attributes:
+      label: Version (optional)
+      description: >-
+        The commit in the footer of the page. **Report a problem** in the footer fills this in,
+        with the browser and the kind of source.
+      placeholder: "28fee63"
+
   - type: dropdown
     id: where-seen
     attributes:
       label: Where did you see it?
-      description: The dashboard has no releases, so this stands in for a version. Mention the commit in your description if you built it yourself.
       options:
         - The live site, budgetgate-dashboard.vercel.app
         - A pull request preview on Vercel

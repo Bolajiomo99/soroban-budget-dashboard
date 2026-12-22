@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="robots" content="noindex" />
+    <script src="/theme-init.js"></script>
+    <script src="/not-found.js" defer></script>
+    <link rel="stylesheet" href="/src/index.css" />
+    <title>Page not found — Budget Gate</title>
+  </head>
+  <body>
+    <!-- Plain HTML, so the page works without JavaScript. public/not-found.js only shows the two hidden parts. -->
+    <main class="max-w-7xl mx-auto p-4 md:p-8 relative z-10 font-mono">
+      <div class="glass-panel p-6 space-y-6">
+        <h1 class="text-2xl font-bold break-words text-accent">Page not found</h1>
+        <p class="text-sm">There is no page at this address. It may be mistyped, or the page may have moved.</p>
+        <div id="open-repository" class="border border-accent/30 p-4 space-y-4" hidden>
+          <p class="text-sm">This address looks like the GitHub repository <strong id="repository-name" class="break-words"></strong>. The dashboard can open its published history, if it has one.</p>
+          <p><a id="repository-link" class="underline" href="/">Open it as a data source</a></p>
+        </div>
+        <ul class="space-y-4 text-sm">
+          <li><a class="underline" href="/">Go to the dashboard</a></li>
+          <li><a class="underline" href="https://budgetgate.github.io/docs/dashboard/">Read the dashboard's documentation</a></li>
+          <li>
+            <button id="go-back" type="button" class="underline cursor-pointer text-left" hidden>Go back to the page you came from</button>
+            <span id="back-hint">To return to the page you came from, use your browser's Back button.</span>
+          </li>
+        </ul>
+        <p lang="es" class="text-sm">Esta página no existe. <a class="underline" href="/">Ir al panel</a>.</p>
+      </div>
+    </main>
+  </body>
+</html>

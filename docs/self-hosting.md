@@ -81,8 +81,11 @@ server {
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri/ =404;
     }
+
+    # The page for a wrong address, still answered with status 404.
+    error_page 404 /404.html;
 
     location /assets/ {
         expires 1y;
@@ -140,7 +143,7 @@ Both hosts serve a folder of files and read a plain `_headers` file next to the 
 1. Build `dist/` as above.
 2. Add a file named `_headers` inside `dist/` with these lines:
 
-   ```
+   ```text
    /*
      Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
      X-Frame-Options: DENY
@@ -154,13 +157,10 @@ Both hosts serve a folder of files and read a plain `_headers` file next to the 
    framing headers; check how your host combines matching rules before you try, since a header
    added by `/*` and again by `/embed.html` may be sent twice, and the stricter one then wins.
 
-3. Add a file named `_redirects` inside `dist/` for the single-page app:
+   Both hosts serve `dist/404.html` with status 404 for an unknown address. Do not add a rule that
+   sends every address to `index.html`: the site has no other pages that would need it.
 
-   ```
-   /*    /index.html   200
-   ```
-
-4. Deploy `dist/`:
+3. Deploy `dist/`:
    - **Netlify:** drag the `dist/` folder onto the site's deploy area, or connect the repository
      with build command `npm run build` and publish directory `dist`.
    - **Cloudflare Pages:** connect the repository with framework preset "Vite" (or none),
@@ -191,7 +191,7 @@ enters (for example `raw.githubusercontent.com` for `https://` sources and `api.
 `github://` sources). Companies that want to limit the dashboard to their own hosts can list them
 instead:
 
-```
+```text
 connect-src 'self' https://raw.githubusercontent.com https://api.github.com https://histories.internal.example
 ```
 
@@ -219,7 +219,7 @@ checks that the container and `vercel.json` send the same headers.
 4. For the container, rebuild and restart it:
 
    ```bash
-   docker build -t budgetgate-dashboard .
+   docker build -t budgetgate-dashboard --build-arg BUDGETGATE_COMMIT="$(git rev-parse HEAD)" .
    docker run --rm -p 8080:8080 \
      -v "$PWD/histories:/usr/share/nginx/html/histories:ro" \
      budgetgate-dashboard
@@ -233,10 +233,9 @@ refresh.
 
 - Build: Node.js 24 (`npm ci`, `npm run build`).
 - nginx: 1.31 Alpine (`nginxinc/nginx-unprivileged:1.31-alpine`), the image in `Dockerfile`.
-- Static host syntax: Netlify `_headers` and `_redirects` files (the same format Cloudflare Pages
-  accepts).
+- Static host syntax: the Netlify `_headers` file (the same format Cloudflare Pages accepts).
 
 The nginx configuration here matches the files in `docker/`, which CI builds and checks with
-`docker/smoke-test.mjs` (page, mounted history and response headers). The `_headers` and
-`_redirects` files use the documented Netlify/Cloudflare Pages format; check them on your host
+`docker/smoke-test.mjs` (page, mounted history and response headers). The `_headers`
+file uses the documented Netlify/Cloudflare Pages format; check it on your host
 with the `curl` command above after deploying.

@@ -18,7 +18,7 @@
    ```
 4. Run the app with `npm run dev` and open the URL Vite prints.
 
-CI runs lint, the tests with coverage, the build, the checks of the built site (`test:headers`, `test:page`) and the size check, in that order, on every pull request to `main`. A separate Lighthouse workflow runs the built page three times and checks the middle score of performance, accessibility and best practices against `.github/lighthouse-budget.json`; the reports are uploaded as the `lighthouse-report` artifact and the scores are in its job summary. Vercel builds a preview of each pull request.
+CI runs lint, the tests with coverage, the build, the checks of the built site (`test:headers`, `test:page`) and the size check, in that order, on every pull request to `main`, and the checks under [Docs, links and workflows](#docs-links-and-workflows). A separate Lighthouse workflow runs the built page three times and checks the middle score of performance, accessibility and best practices against `.github/lighthouse-budget.json`; the reports are uploaded as the `lighthouse-report` artifact and the scores are in its job summary. Vercel builds a preview of each pull request.
 
 New to the code? The [contributor guide](docs/contributor-guide.md) follows one value from a snapshot field to a tested chart, explains the rules on unknown values, rendering, colours and the security policy, and shows how to make a test history with special cases.
 
@@ -48,6 +48,31 @@ The same options and seed always give the same file. Files go to `generated/`, w
 - **Charts** must be readable without colour alone and show units.
 - **Docs** for users live in [BudgetGate/docs](https://github.com/BudgetGate/docs), not in this repo. Code guides, such as the [contributor guide](docs/contributor-guide.md) and [self-hosting guide](docs/self-hosting.md), live here.
 - **Dependencies:** check that the existing stack can't do the job before adding one, and say why in the PR.
+
+## Changelog
+
+`CHANGELOG.md` tells visitors what changed. Add a line for every change that a visitor can notice, in the pull request that makes it:
+
+- under today's date, in **New**, **Changed** or **Fixed**, in words for users: what they can do or see now, not how it is built;
+- one line per entry, ending with the pull request: `([#123](https://github.com/BudgetGate/soroban-budget-dashboard/pull/123))`. Add it once the pull request has its number.
+
+Tests, tools and refactoring get no entry. Dependency updates, Dependabot's included, get none either, unless they fix something visitors could notice. CI reminds you when the site changed without an entry; the reminder never fails the run, so ignore it for a change nobody can see. `npm run check:changelog` checks the format, the order of the dates and the pull request links. The newest six entries are shown on the page as **What is new**, so read yours there.
+
+## Docs, links and workflows
+
+```bash
+npm run check:docs       # spelling and style of the Markdown files
+npm run check:links      # links within the repository, anchors included; no network
+npm run check:links -- --outside   # links to other sites too, as the weekly Links workflow does
+npm run check:changelog  # format, dates and links of CHANGELOG.md
+npm run check:workflows  # actions pinned to a commit, permissions named
+actionlint               # workflow files and their shell code (version in .github/workflows/docs.yml)
+```
+
+- `check:links` also reads the addresses in the source code, such as the footer's in `src/siteLinks.ts`. A link to a file of this repository is checked against your copy, so it fails before the page it names is missing on GitHub.
+- `check:docs` knows a short list of common misspellings and the names in `scripts/check-docs.ts`. It is not a dictionary. Add a rule only when every finding would be a mistake.
+- `actionlint` is a program of its own ([install it](https://github.com/rhysd/actionlint/blob/main/docs/install.md)); it checks shell code only when [ShellCheck](https://www.shellcheck.net/) is installed too. CI has both.
+- Pin a new action to a full commit with its version in a comment, give the workflow only the permissions it needs, and set `persist-credentials: false` on `actions/checkout`.
 
 ## Download size
 
@@ -102,4 +127,5 @@ A passing scan is not proof that a change is safe, so reviewers still read every
 - Base your branch on `main`.
 - Link the issue it resolves (`Closes #<n>`), and keep the change to that issue.
 - Say in the PR what you ran and what you saw. For UI changes, say that you looked at the page in a browser (`npm run dev` or the Vercel preview) and what it showed.
+- If a visitor can notice the change, add an entry to [`CHANGELOG.md`](CHANGELOG.md).
 - If you change what the app shows or how it loads data, open a matching PR in [BudgetGate/docs](https://github.com/BudgetGate/docs) and link the two.
