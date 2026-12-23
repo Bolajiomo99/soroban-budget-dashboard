@@ -1025,7 +1025,7 @@ describe('Dashboard App UI Component', () => {
       fireEvent.change(picker, { target: { value: name } });
       fireEvent.keyDown(picker, { key: 'Enter' });
     };
-    const chartTitles = () => screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).filter(n => !/^(History of|History range|Functions|Function changes|Release summary|Top movers|Trend alerts|Heat map|Compare projects|Compare local snapshot|Alert limits|Cost jumps|Cost fell|Largest falls|Closest to network limits)/.test(n ?? ''));
+    const chartTitles = () => screen.getAllByRole('region').map(r => r.getAttribute('aria-label')).filter(n => !/^(History of|History range|Functions|Function changes|Release summary|Top movers|Trend alerts|Heat map|Compare projects|Compare local snapshot|Alert limits|Cost jumps|Cost fell|Largest falls|Closest to network limits|What is new)/.test(n ?? ''));
 
     it('draws one chart per metric with the selected functions, and a history table for each', async () => {
       fetchHistory.mockResolvedValue(history);
@@ -1380,9 +1380,9 @@ describe('Dashboard App UI Component', () => {
 
       expect(filename).toBe('budgetgate-sample-all.csv');
       expect(csv).toBe([
-        'commit,cpu_instructions (instructions),read_bytes (bytes),write_bytes (bytes),read_entries (entries),write_entries (entries)',
-        'aaaaaaa,100,0,0,,',
-        'bbbbbbb,0,0,0,,',
+        'commit,network,cpu_instructions (instructions),read_bytes (bytes),write_bytes (bytes),read_entries (entries),write_entries (entries)',
+        'aaaaaaa,testnet,100,0,0,,',
+        'bbbbbbb,testnet,0,0,0,,',
       ].join('\r\n') + '\r\n');
     });
 
@@ -1406,8 +1406,8 @@ describe('Dashboard App UI Component', () => {
       const { csv, filename } = await downloadCsv();
 
       expect(filename).toBe('budgetgate-BudgetGate-budgetgate-action-test-mint.csv');
-      expect(csv.split('\r\n')[0]).toBe('commit,cpu_instructions (instructions),read_bytes (bytes),write_bytes (bytes),read_entries (entries),write_entries (entries)');
-      expect(csv.split('\r\n').slice(1, 3)).toEqual(['aaaaaaa,100,0,0,,', 'bbbbbbb,120,0,0,,']);
+      expect(csv.split('\r\n')[0]).toBe('commit,network,cpu_instructions (instructions),read_bytes (bytes),write_bytes (bytes),read_entries (entries),write_entries (entries)');
+      expect(csv.split('\r\n').slice(1, 3)).toEqual(['aaaaaaa,testnet,100,0,0,,', 'bbbbbbb,testnet,120,0,0,,']);
     });
   });
 
@@ -2844,12 +2844,14 @@ describe('data details', () => {
     render(<App />);
     await screen.findByRole('region', { name: 'Functions' });
     await loadSource('https://raw.githubusercontent.com/o/r/main/history.json?token=GHSAT0SECRET');
-    await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith('https://raw.githubusercontent.com/o/r/main/history.json?token=GHSAT0SECRET', undefined, undefined, expect.any(AbortSignal)));
+    // The token is removed before the address is loaded (#100), so it never reaches the panel.
+    await waitFor(() => expect(fetchHistory).toHaveBeenLastCalledWith('https://raw.githubusercontent.com/o/r/main/history.json', undefined, undefined, expect.any(AbortSignal)));
     await screen.findByRole('region', { name: 'Functions' });
 
     expect(panel()).not.toHaveAttribute('open');
     expect(within(panel()).getByText(/2 snapshots/)).toBeInTheDocument();
-    expect(panel()).toHaveTextContent('Sourcehttps://raw.githubusercontent.com/o/r/main/history.json?token=[hidden]');
+    expect(panel()).toHaveTextContent('Sourcehttps://raw.githubusercontent.com/o/r/main/history.json');
+    expect(panel()).not.toHaveTextContent('token');
     expect(panel()).toHaveTextContent('Snapshots2');
     expect(panel()).toHaveTextContent('Period2026-08-01T12:00:00Z to 2026-08-01T12:00:00Z');
     expect(panel()).toHaveTextContent('Networkstestnet');

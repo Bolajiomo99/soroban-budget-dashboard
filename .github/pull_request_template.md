@@ -63,6 +63,8 @@ Assistive technology used, if any, and what it announced:
 - BudgetGate/docs PR:
 - Or, why no documentation change is needed:
 
+CHANGELOG.md entry, or why visitors cannot notice this:
+
 README.md, ARCHITECTURE.md or CONTRIBUTING.md changed here, if any:
 
 ## Rules for changes

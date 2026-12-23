@@ -64,6 +64,6 @@ describe('status cards and empty states are honest', () => {
     fireEvent.click(screen.getByRole('button', { name: /Refresh Data/i }));
 
     expect(await screen.findByText('No snapshots in this history')).toBeInTheDocument();
-    expect(screen.getByText(/history-branch/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/history-branch/i).length).toBeGreaterThan(0);
   });
 });

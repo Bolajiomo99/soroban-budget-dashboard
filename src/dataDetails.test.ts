@@ -70,6 +70,7 @@ describe('dataDetails', () => {
     snapshots: [
       snap('aaaaaaa', '2026-12-02T00:00:00Z', ['mint', 'old'], { schema_version: '1.0' }),
       snap('bbbbbbb', '2026-12-01T00:00:00Z', ['mint']),
+      // No generated_at: written before core recorded the network, so its "mainnet" is not trusted (#113).
       snap('ccccccc', '', ['mint', 'burn'], { network: 'mainnet' }),
     ],
   };
@@ -81,7 +82,7 @@ describe('dataDetails', () => {
       snapshots: 3,
       // Earliest and latest readable time, whatever the file's order.
       period: { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' },
-      networks: [{ value: 'testnet', snapshots: 2 }, { value: 'mainnet', snapshots: 1 }],
+      networks: [{ value: 'testnet', snapshots: 2 }, { value: 'not recorded', snapshots: 1 }],
       schemaVersions: [{ value: '1.0', snapshots: 1 }, { value: '2.0', snapshots: 2 }],
       functions: 3,
       latestFunctions: 2,
@@ -99,7 +100,7 @@ describe('dataDetails', () => {
       'Source: Built-in sample data',
       'Snapshots: 3',
       'Period: 2026-12-01T00:00:00Z to 2026-12-02T00:00:00Z',
-      'Networks: testnet (2 of 3), mainnet (1 of 3)',
+      'Networks: testnet (2 of 3), not recorded (1 of 3)',
       'Schema versions: 1.0 (1 of 3), 2.0 (2 of 3)',
       'Functions: 3 (2 in the latest snapshot)',
       'Oddities:',

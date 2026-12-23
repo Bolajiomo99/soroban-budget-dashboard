@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     
     - name: Use Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -97,7 +99,7 @@ jobs:
         chmod -R a+rX "$RUNNER_TEMP/histories"
         docker run -d --name dashboard -p 8080:8080 \
           -v "$RUNNER_TEMP/histories:/usr/share/nginx/html/histories:ro" budgetgate-dashboard:ci
-        for i in $(seq 1 30); do curl -sf http://localhost:8080/ > /dev/null && break; sleep 1; done
+        for _ in $(seq 1 30); do curl -sf http://localhost:8080/ > /dev/null && break; sleep 1; done
         test "$(docker exec dashboard id -u)" = 101
 
     - name: Check the page, the history and the headers

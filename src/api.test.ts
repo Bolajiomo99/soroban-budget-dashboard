@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { clearGithubCache, fetchGithubTags, fetchHistorySet, fetchSnapshotHistory, githubFetchInfo, githubRepoFromUrl, isIndexSource, MAX_HISTORY_BYTES, maxAgeSeconds, parseDataSource, parseHistory, parseHistoryIndex, parseLocalSnapshot, rateLimitFrom, RateLimitError, resolveDataSource, resolveIndexEntryPath, subscribeHistoryProgress } from './api';
+import { clearGithubCache, fetchGithubTags, fetchHistorySet, fetchSnapshotHistory, githubFetchInfo, githubRepoFromUrl, isIndexSource, MAX_HISTORY_BYTES, maxAgeSeconds, parseDataSource, parseHistory, parseHistoryIndex, parseHistoryText, parseLocalSnapshot, rateLimitFrom, RateLimitError, resolveDataSource, resolveIndexEntryPath, subscribeHistoryProgress } from './api';
 import { historyOrderInfo } from './snapshotOrder';
 
 // Stands in for the network on github:// reads; a response body can be read only once, so each
@@ -914,6 +914,14 @@ describe('fetchHistorySet', () => {
     expect(set.contracts.filter(c => c.status === 'ready')).toHaveLength(3);
     expect(set.contracts[0].fetchInfo).not.toBeNull();
     expect(calls).toHaveLength(4);
+  });
+});
+
+describe('parseHistoryText', () => {
+  it('applies the same checks and messages as a loaded history', () => {
+    expect(() => parseHistoryText('not json')).toThrow('The data source did not return JSON.');
+    expect(() => parseHistoryText('{"snapshots": []}')).not.toThrow();
+    expect(() => parseHistoryText('{"snapshots": [{"schema_version": "9.9", "functions": []}]}')).toThrow(/version/i);
   });
 });
 

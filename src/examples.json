@@ -1,0 +1,39 @@
+{
+  "examples": [
+    {
+      "id": "action-test",
+      "title": "Budget Gate test project, latest history",
+      "repository": "BudgetGate/budgetgate-action-test",
+      "source": "https://raw.githubusercontent.com/BudgetGate/budgetgate-action-test/budgetgate-history/history.json",
+      "summary": "The history the Budget Gate Action writes on the test project's budgetgate-history branch. It is the live file, so it grows when the Action runs again.",
+      "guide": [
+        "The latest-commit card says when the newest snapshot was measured and on which network.",
+        "The Functions table lists every function the test contract measures. Functions that were added later start at a later commit; open one to see its cost at every commit.",
+        "Flat lines in the charts mean a commit did not change what a function costs."
+      ]
+    },
+    {
+      "id": "action-test-2026-12-16",
+      "title": "Budget Gate test project, fixed at 2026-12-16",
+      "repository": "BudgetGate/budgetgate-action-test",
+      "source": "https://raw.githubusercontent.com/BudgetGate/budgetgate-action-test/db46827613cc1938521984babc6ccc4e1131fd2f/history.json",
+      "summary": "The same history at commit db46827: 21 snapshots on testnet from 2026-10-28 to 2026-12-16. A link to it always shows the same numbers. It shows a project growing without a cost change.",
+      "guide": [
+        "bump is measured from the first snapshot; deposit and relay join at 33f3bdd, deposit_alice at 79c99ec, greet and total at fa5a9b5.",
+        "Every function costs the same at every commit (bump: 291,573 CPU instructions, 80 write bytes), so the regression card says Clear and no trend alert fires.",
+        "deposit_alice is the most expensive call: 1,258,736 CPU instructions, still 1.25% of the network cap."
+      ]
+    },
+    {
+      "id": "counter-snapshot",
+      "title": "Counter contract, one measurement",
+      "repository": "BudgetGate/soroban-budget-core",
+      "source": "https://raw.githubusercontent.com/BudgetGate/soroban-budget-core/69bacafab9df7640bf31f7533ae734ab855bb1c9/testdata/counter/snapshot_v2.json",
+      "summary": "One real snapshot of core's counter test contract after a change that made bump more expensive. With a single snapshot there is nothing to compare yet.",
+      "guide": [
+        "This is what the page shows for one measurement: the values, but no change and no regression state.",
+        "bump costs 449,005 CPU instructions and writes 380 bytes here. In core's measurement of the version before (testdata/counter/snapshot_v1.json) it was 291,573 and 80: loading both as a history would flag the rise."
+      ]
+    }
+  ]
+}

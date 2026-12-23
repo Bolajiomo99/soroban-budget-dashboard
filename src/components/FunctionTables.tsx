@@ -25,6 +25,9 @@ import type { MetricHelp } from '../metricHelp';
 import { useI18n } from '../i18n';
 import { FUNCTIONS_HEADING_ID, historyHeadingId } from '../focusTargets';
 import type { Translate } from '../i18n';
+import { networkExportText, networkLabel } from '../networkLabel';
+import type { NetworkLabel } from '../networkLabel';
+import { NetworkBadge } from './NetworkBadge';
 import { nextSort, parseStoredSort, sortHistoryRows, sortSummaries } from '../tableSort';
 import type { HistorySortKey, MetricSortBy, SortSpec, SortState, SummarySortKey } from '../tableSort';
 import { canStoreMutes } from '../mutedAlerts';
@@ -828,10 +831,24 @@ interface HistoryRowProps {
   // The reader's note on this commit ('' for none).
   note: string;
   mode: ChangeMode;
+  // The snapshot's network, given only when the rows are not all on the same one (#113).
+  network?: NetworkLabel;
+  // The network differs from the snapshot before.
+  networkChanged?: boolean;
+}
+
+// The network cell's content: the label, and a word where it changed, so the change is not colour alone.
+function NetworkCellContent({ network, changed }: { network: NetworkLabel; changed: boolean }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <NetworkBadge label={network} />
+      {changed && <span className="text-alert uppercase">⇄ changed</span>}
+    </span>
+  );
 }
 
 // The card version of HistoryRow, with every value labelled.
-const HistoryCard = memo(function HistoryCard({ row, index, highlighted, pinned, formats, memoryFormat, repo, onOpen, note, mode }: HistoryRowProps) {
+const HistoryCard = memo(function HistoryCard({ row, index, highlighted, pinned, formats, memoryFormat, repo, onOpen, note, mode, network, networkChanged = false }: HistoryRowProps) {
   const { t } = useI18n();
   return (
     <li
@@ -859,6 +876,11 @@ const HistoryCard = memo(function HistoryCard({ row, index, highlighted, pinned,
           <CardField label="Generated">
             <span className="text-accent/70"><Time value={row.generatedAt} /></span>
           </CardField>
+          {network && (
+            <CardField label="Network">
+              <NetworkCellContent network={network} changed={networkChanged} />
+            </CardField>
+          )}
           {row.present ? (
             <>
               {COLUMNS.map(c => (
@@ -890,7 +912,7 @@ const HistoryCard = memo(function HistoryCard({ row, index, highlighted, pinned,
 });
 
 // Memoized, so moving the highlight re-renders only the row it leaves and the row it reaches.
-const HistoryRow = memo(function HistoryRow({ row, index, highlighted, pinned, formats, memoryFormat, repo, onOpen, note, mode }: HistoryRowProps) {
+const HistoryRow = memo(function HistoryRow({ row, index, highlighted, pinned, formats, memoryFormat, repo, onOpen, note, mode, network, networkChanged = false }: HistoryRowProps) {
   const { t } = useI18n();
   return (
     <tr
@@ -911,6 +933,7 @@ const HistoryRow = memo(function HistoryRow({ row, index, highlighted, pinned, f
         </span>
       </th>
       <td className={`${td} text-accent/70`}><Time value={row.generatedAt} /></td>
+      {network && <td className={td}><NetworkCellContent network={network} changed={networkChanged} /></td>}
       {row.present ? (
         <>
           {COLUMNS.map(c => <MetricCell key={c.key} row={row} metric={c.key} format={formats[c.key]} mode={mode} />)}
@@ -944,6 +967,8 @@ interface FunctionHistoryTableProps {
   // The reader's notes by commit (first seven characters).
   commitNotes?: Record<string, string>;
   mode: ChangeMode;
+  // Each row's network, oldest first like `rows`; a Network column appears when they differ (#113).
+  networks?: NetworkLabel[];
 }
 
 // Rows drawn until the reader asks for all (#62). A full history is 200 rows, most of the page's
@@ -951,8 +976,13 @@ interface FunctionHistoryTableProps {
 const HISTORY_ROWS = 50;
 
 // Every snapshot's measurement of one function, newest first, so a jump can be traced to its commit.
-function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlightedIndex, pinnedIndex, onOpen, showMemory = false, commitNotes, mode }: FunctionHistoryTableProps) {
+function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlightedIndex, pinnedIndex, onOpen, showMemory = false, commitNotes, mode, networks }: FunctionHistoryTableProps) {
   const { t } = useI18n();
+  // Each row's network and whether it changed there, only when the rows are not all on one network.
+  const rowNetworks = useMemo(() => {
+    if (!networks || networks.length !== rows.length || new Set(networks.map(n => n.full)).size < 2) return null;
+    return new Map(rows.map((row, i) => [row, { network: networks[i], changed: i > 0 && networks[i].full !== networks[i - 1].full }]));
+  }, [rows, networks]);
   const [{ sort, metricBy }, setSortState] = useState<SortState<HistorySortKey>>({ sort: [], metricBy: 'value' });
   const sortSelectId = useId();
   const newestFirst = sortHistoryRows([...rows].reverse(), sort, metricBy);
@@ -986,7 +1016,7 @@ function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlight
         </button>
       </div>
       <div className="mb-3">
-        <TableCopy table={() => historyTable(name, rows)} context={context} />
+        <TableCopy table={() => historyTable(name, rows, networks?.map(networkExportText))} context={context} />
         <p className="text-[10px] text-accent/50 mt-1">{t('tables.copyNote')}</p>
       </div>
       <div className="flex flex-wrap items-end gap-4 mb-2">
@@ -1034,6 +1064,8 @@ function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlight
                 onOpen={onOpen}
                 mode={mode}
                 note={commitNotes?.[row.commit] ?? ''}
+                network={rowNetworks?.get(row)?.network}
+                networkChanged={rowNetworks?.get(row)?.changed}
               />
             );
           })}
@@ -1045,6 +1077,7 @@ function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlight
             <tr className="border-b border-accent/20">
               <SortableHeader column={HISTORY_COLUMNS[0]} label={t('tables.commit')} sort={sort} onSort={handleSort} />
               <SortableHeader column={HISTORY_COLUMNS[1]} label={t('tables.generated')} sort={sort} onSort={handleSort} />
+              {rowNetworks && <th className={th} scope="col">{t('tables.network')}</th>}
               {COLUMNS.map((c, idx) => <SortableHeader key={c.key} column={HISTORY_COLUMNS[2 + idx]} label={t(`metric.${c.key}`)} sort={sort} onSort={handleSort} />)}
               {showMemory && <th className={`${th} text-right`} scope="col">{t('tables.memoryBytes')}</th>}
               <SortableHeader column={HISTORY_COLUMNS[HISTORY_COLUMNS.length - 1]} label={t('tables.ofNetworkCap')} sort={sort} onSort={handleSort} />
@@ -1067,6 +1100,8 @@ function FunctionHistoryTableView({ name, rows, onBack, context, repo, highlight
                   onOpen={onOpen}
                   mode={mode}
                   note={commitNotes?.[row.commit] ?? ''}
+                  network={rowNetworks?.get(row)?.network}
+                  networkChanged={rowNetworks?.get(row)?.changed}
                 />
               );
             })}
@@ -1118,7 +1153,7 @@ export function SnapshotDetails({ detail, index, count, onMove, onClose }: Snaps
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[10px] uppercase text-accent/70">
             <dt>{t('tables.commit')}</dt><dd className="text-ink normal-case break-all">{notRecorded(detail.commit, t)}</dd>
             <dt>{t('tables.generated')}</dt><dd className="text-ink"><Time value={detail.generatedAt} /></dd>
-            <dt>{t('tables.network')}</dt><dd className="text-ink">{notRecorded(detail.network, t)}</dd>
+            <dt>{t('tables.network')}</dt><dd className="text-ink"><NetworkBadge label={networkLabel({ network: detail.network, generated_at: detail.generatedAt })} /></dd>
             <dt>{t('tables.schema')}</dt><dd className="text-ink">{notRecorded(detail.schemaVersion, t)}</dd>
           </dl>
         </div>

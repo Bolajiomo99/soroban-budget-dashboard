@@ -15,10 +15,11 @@ function wantFor(path) {
   return rule ? rule.headers : [];
 }
 
-async function check(path, { type, contains } = {}) {
-  const response = await fetch(new URL(path, base));
+async function check(path, { type, contains, status = 200, location = null } = {}) {
+  const response = await fetch(new URL(path, base), { redirect: 'manual' });
   const body = await response.text();
-  if (!response.ok) failures.push(`${path}: HTTP ${response.status}`);
+  if (response.status !== status) failures.push(`${path}: HTTP ${response.status}, expected ${status}`);
+  if (response.headers.get('location') !== location) failures.push(`${path}: leads to ${response.headers.get('location')}, expected ${location}`);
   if (type && !type.test(response.headers.get('content-type') ?? '')) {
     failures.push(`${path}: content-type ${response.headers.get('content-type')}, expected ${type}`);
   }
@@ -43,6 +44,12 @@ const embedPage = await check('/embed.html', { type: /^text\/html/, contains: '<
 const embedScript = /<script[^>]+src="([^"]+\.js)"/.exec(embedPage)?.[1];
 if (embedScript) await check(embedScript, { type: /^(text|application)\/javascript/ });
 else failures.push('/embed.html: no script tag');
+for (const path of ['/no-such-page', '/owner/repo', '/histories/no-such-file.json']) {
+  await check(path, { type: /^text\/html/, contains: 'Page not found', status: 404 });
+}
+for (const path of ['/docs', '/docs/', '/docs/core/usage']) {
+  await check(path, { status: 307, location: 'https://budgetgate.github.io/docs/dashboard/' });
+}
 if (historyFile) {
   const body = await check(`/histories/${historyFile}`, { type: /^application\/json/ });
   try { JSON.parse(body); } catch { failures.push(`/histories/${historyFile}: not JSON`); }

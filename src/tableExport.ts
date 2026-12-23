@@ -149,16 +149,20 @@ export function historySummary(name: string, rows: FunctionRow[]): string {
   return `${name} was measured in ${of}: CPU instructions went from ${formatValue(from)} at ${formatCommit(first.commit)} to ${formatValue(to)} at ${formatCommit(last.commit)}${change ? ` (${change})` : ''}.`;
 }
 
-// Newest first, as the page shows it.
-export function historyTable(name: string, rows: FunctionRow[]): ExportTable {
+// Newest first, as the page shows it. `networks` holds each row's network (oldest first, as
+// `rows`); a Network column is added when they are not all the same (#113).
+export function historyTable(name: string, rows: FunctionRow[], networks?: string[]): ExportTable {
+  const showNetwork = networks !== undefined && networks.length === rows.length && new Set(networks).size > 1;
+  const networkOf = new Map(rows.map((row, i) => [row, networks?.[i] ?? '']));
   return {
     title: `History of ${name}`,
     summary: historySummary(name, rows),
-    columns: [{ label: 'Commit' }, { label: 'Generated' }, ...METRIC_EXPORT_COLUMNS, { label: 'Of network cap' }],
+    columns: [{ label: 'Commit' }, { label: 'Generated' }, ...(showNetwork ? [{ label: 'Network' }] : []), ...METRIC_EXPORT_COLUMNS, { label: 'Of network cap' }],
     rows: [...rows].reverse().map(row => [
       { text: formatCommit(row.commit) },
       // The recorded timestamp with its offset: a copy is read in other time zones than the page.
       { text: row.generatedAt || 'not recorded' },
+      ...(showNetwork ? [{ text: networkOf.get(row) ?? '' }] : []),
       ...(row.present
         ? [...metricCells(row), { text: formatCap(row.pctOfNetworkCap) }]
         : unmeasuredCells(row.repeated ? REPEATED_NOTE : NOT_IN_SNAPSHOT)),

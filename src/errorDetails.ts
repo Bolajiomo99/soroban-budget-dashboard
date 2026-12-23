@@ -10,3 +10,10 @@ export function isChunkLoadError(error: Error): boolean {
 export function sanitizeTechnicalDetails(text: string): string {
   return text.replace(URL_RE, '[redacted-url]');
 }
+
+// The address shown under an error: no query or fragment, which may hold a token (#108).
+export function shortSource(source: string): string {
+  if (!source) return '';
+  const cut = source.split(/[?#]/)[0];
+  return cut.length > 72 ? `${cut.slice(0, 69)}...` : cut;
+}

@@ -1,25 +1,39 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { FolderOpen, RefreshCw, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { sourceHint } from '../sourceHint';
 
 interface SourceFormProps {
-  onApply: (url: string) => void;
+  // The source the page opened with, '' for the sample data.
+  initialUrl: string;
+  // Returns the address that is loaded; a page link is shown as the file address it became (#100).
+  onApply: (url: string) => string | void;
   // Sources that loaded before, newest first; offered as a list when the field has focus.
   recentSources: string[];
   onRemoveRecent: (url: string) => void;
   onClearRecent: () => void;
   // The data on the page is being loaded again.
   refreshing: boolean;
+  // Reads a history file from this computer; it never leaves the browser.
+  onLocalFile: (file: File) => void;
 }
 
 // Keeps the URL being typed to itself, so typing re-renders nothing but this form.
-function SourceForm({ onApply, recentSources, onRemoveRecent, onClearRecent, refreshing }: SourceFormProps) {
+function SourceForm({ initialUrl, onApply, recentSources, onRemoveRecent, onClearRecent, refreshing, onLocalFile }: SourceFormProps) {
   const { t } = useI18n();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl);
   const [recentOpen, setRecentOpen] = useState(false);
   const [activeRecent, setActiveRecent] = useState(-1);
+  const [hint, setHint] = useState<ReturnType<typeof sourceHint> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Hints wait until typing pauses, so they do not flash on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHint(sourceHint(url)), 300);
+    return () => window.clearTimeout(timer);
+  }, [url]);
 
   const recentListOpen = recentOpen && recentSources.length > 0;
 
@@ -93,13 +107,38 @@ function SourceForm({ onApply, recentSources, onRemoveRecent, onClearRecent, ref
           onKeyDown={handleKeyDown}
         />
         <button
-          onClick={() => onApply(url)}
+          onClick={() => {
+            const loaded = onApply(url);
+            if (typeof loaded === 'string' && loaded !== url) setUrl(loaded);
+          }}
           className="focus-inset glass-button px-4 py-3 flex items-center justify-center font-medium border-l border-accent/40"
           aria-label={t('source.refresh')}
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
         </button>
       </div>
+      <p role="status" aria-live="polite" aria-label={t('source.hintLabel')} className={`mt-1 text-[10px] leading-relaxed ${hint?.tone === 'error' ? 'text-alert' : 'text-accent/70'}`}>
+        {hint?.key ? t(hint.key, hint.vars) : ''}
+      </p>
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        className="glass-button mt-1 px-3 py-1.5 flex items-center justify-center gap-1 text-xs whitespace-nowrap w-full"
+      >
+        <FolderOpen className="w-3.5 h-3.5" /> {t('local.open')}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        aria-label={t('local.open')}
+        className="sr-only"
+        onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) onLocalFile(file);
+        }}
+      />
       {/* Out of the flow, so the page does not move when a refresh starts or ends. */}
       <p role="status" aria-label={t('source.refreshStatus')} className="absolute right-0 top-full mt-1 text-[10px] uppercase text-accent/70">
         {refreshing && t('source.refreshing')}

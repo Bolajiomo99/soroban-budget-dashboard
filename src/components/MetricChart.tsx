@@ -156,6 +156,7 @@ function describe(data: SeriesRow[], s: MetricSeries, unit: Unit, settings: Numb
 
 function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, onHover, onPin, mode, chartId, onModeChange, markers = false, sum = false, times, commitNotes, regressionLimitPct = REGRESSION_LIMIT_PCT, releases, changes, percentUnit = false, thresholdLine }: MetricChartProps) {
   const settings = useContext(NumberSettingsContext);
+  const reducedMotion = usePrefersReducedMotion();
   // The chart's units are the metrics' own: instructions, bytes or entries.
   const numberUnit = unit as Unit;
   const exactValue = (value: number) => (percentUnit ? shareText(value, settings.locale) : exactNumber(value, numberUnit, settings.locale));
@@ -446,7 +447,7 @@ function MetricChart({ title, unit, data, series, bases, fitAxis, pinnedIndex, o
                       strokeDasharray={s.dash}
                       dot={seriesDots ? pointDot(s, markers, 4, dots, lone) : false}
                       activeDot={pointDot(s, markers, 5)}
-                      isAnimationActive={!dense}
+                      isAnimationActive={!dense && !reducedMotion}
                     />
                   );
                 })}
